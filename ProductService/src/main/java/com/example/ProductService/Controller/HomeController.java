@@ -60,23 +60,16 @@ public class HomeController {
 
     @Operation(summary = "get recently viewed Products in list from Redis",description = "Required accessToken of user Or Admin")
     @SecurityRequirement(name = "bearerAuth")
-    @GetMapping("/revently-viewed")
+    @GetMapping("/recently-viewed")
     public ResponseEntity<List<Product>> getRecentlyView(@RequestHeader("X-Authenticated-User-Id") Long userId){
         return ResponseEntity.ok(homeService.getRecentlyView(userId));
     }
-    @Operation(summary = "Get male products", description = "Returns male products from the database in pages; results are cached in Redis.")
-    @GetMapping("/category/Male")
-    public ResponseEntity<Page<Product>> getMaleProducts(
+    @Operation(summary = "Get Gender based products", description = "Returns gender based products from the database in pages; results are cached in Redis.")
+    @GetMapping("/gender-category")
+    public ResponseEntity<Page<Product>> getGenderBasedProducts(@RequestParam(required = true) String gender,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "12") int size) {
-        return ResponseEntity.ok(homeService.getGenderProducts(Gender.MALE, page, size));
+        return ResponseEntity.ok(homeService.getGenderProducts(Gender.valueOf(gender.toUpperCase()), page, size));
     }
 
-    @Operation(summary = "Get female products", description = "Returns female products from the database in pages; results are cached in Redis.")
-    @GetMapping("/category/Female")
-    public ResponseEntity<Page<Product>> getFemaleProducts(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "12") int size) {
-        return ResponseEntity.ok(homeService.getGenderProducts(Gender.FEMALE, page, size));
-    }
 }

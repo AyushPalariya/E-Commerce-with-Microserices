@@ -327,7 +327,7 @@ public class InventoryService {
     @Transactional
     @CacheEvict(value = {"allInventoryV2", "inventoryV2"}, allEntries = true)
     @Scheduled(fixedDelayString = "${inventory.reservation-expiration-check-ms:30000}")
-    public void releaseExpiredReservations() {
+    public void releaseExpiredReservations(){
         List<ReservationEntity> expired = reservationRepo.findExpiredUnpaid(Status.RESERVED, LocalDateTime.now());
         if (expired.isEmpty()) return;
         Map<Long, List<ReservationEntity>> byOrder = expired.stream()

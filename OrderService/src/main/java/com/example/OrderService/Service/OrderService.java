@@ -17,10 +17,12 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 
 import org.springframework.cache.annotation.Caching;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.Duration;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -227,9 +229,21 @@ public class OrderService {
     }
     @Caching(evict ={ @CacheEvict(value = "userOrder",allEntries = true),
             @CacheEvict(value = "allOrders",allEntries = true)   })
+    @Transactional
     public void deleteOrder(Long orderId,Long userId) {
-        orderRepo.deleteById(orderId);
-        System.out.println("order delete with orderId:"+orderId);
+        OrderEntity order = orderRepo.findById(orderId)
+                .orElseThrow(() -> new BadRequestException("orderId " + orderId + " not found!"));
+        if (!order.getUserId().equals(userId)) throw new BadRequestException("Order does not belong to this user");
+        if (order.getStatus() == Status.PAID || order.getStatus() == Status.PACKED
+                || order.getStatus() == Status.SHIPPED || order.getStatus() == Status.IN_TRANSIT
+                || order.getStatus() == Status.OUT_FOR_DELIVERY || order.getStatus() == Status.DELIVERED) {
+            throw new BadRequestException("Paid orders must use the refund/cancellation workflow");
+        }
+        if (order.getStatus() == Status.PAYMENT_PENDING || order.getStatus() == Status.PAYMENT_FAILED)
+            inventoryClient.release(orderId);
+        order.setStatus(Status.CANCELLED);
+        order.setCancellationReason("CUSTOMER_CANCELLED");
+        orderRepo.save(order);
     }
 
     @Transactional(readOnly = true)
@@ -237,7 +251,8 @@ public class OrderService {
         OrderEntity orderEntity = orderRepo.findById(orderId).orElseThrow(() -> new BadRequestException("orderId " + orderId + " not found! "));
         if(!orderEntity.getUserId().equals(user.getUserId())) throw new BadRequestException("userId "+user.getUserId()+" is not matches with orderEntity userId !");
         if(!orderEntity.getUserEmail().equals(user.getEmail())) throw new BadRequestException("email "+user.getEmail()+" is not matches with orderEntity email!");
-        if (orderEntity.getStatus() != Status.PAYMENT_PENDING && orderEntity.getStatus() != Status.PAYMENT_FAILED) {
+        if (orderEntity.getStatus() != Status.PAYMENT_PENDING && orderEntity.getStatus() != Status.PAYMENT_FAILED
+                && orderEntity.getStatus() != Status.PAID) {
             throw new BadRequestException("status is not matches with orderEntity status!");
         }
         List<OrderPlace> orderPlaces = convertInDto(List.of(orderEntity));
@@ -253,12 +268,18 @@ public class OrderService {
     public void paymentSucceeded(Long orderId) {
         OrderEntity order = orderRepo.findById(orderId).orElseThrow(() -> new BadRequestException("orderId " + orderId + " not found!"));
         if (order.getStatus() == Status.PAID) return;
-        if (order.getStatus() != Status.PAYMENT_PENDING && order.getStatus() != Status.PAYMENT_FAILED) {
+        if (order.getStatus() == Status.CANCELLED && "PAYMENT_TIMEOUT".equals(order.getCancellationReason())) {
+            List<InventoryItem> items = order.getItems().stream()
+                    .map(item -> new InventoryItem(item.getProduct_id(), item.getQuantities(), item.getSize(), item.getColor()))
+                    .toList();
+            inventoryClient.reserved(orderId, items);
+        } else if (order.getStatus() != Status.PAYMENT_PENDING && order.getStatus() != Status.PAYMENT_FAILED) {
             throw new BadRequestException("Order is not awaiting payment!");
         }
         inventoryClient.confirm(orderId);
         orderRepo.updateStatus(orderId, Status.PAID);
         order.setStatus(Status.PAID);
+        order.setCancellationReason(null);
     }
 
     @Transactional
@@ -268,12 +289,40 @@ public class OrderService {
     })
     public void paymentFailed(Long orderId) {
         OrderEntity order = orderRepo.findById(orderId).orElseThrow(() -> new BadRequestException("orderId " + orderId + " not found!"));
-        if (order.getStatus() == Status.PAYMENT_FAILED) return;
+        if (order.getStatus() == Status.PAYMENT_FAILED || order.getStatus() == Status.CANCELLED) return;
         if (order.getStatus() != Status.PAYMENT_PENDING && order.getStatus() != Status.CANCELLED) {
             throw new BadRequestException("Order is not awaiting payment!");
         }
         inventoryClient.clearPaymentStarted(orderId);
-        orderRepo.updateStatus(orderId, Status.PAYMENT_FAILED);
-        order.setStatus(Status.PAYMENT_FAILED);
+        orderRepo.updateStatus(orderId, Status.PAYMENT_PENDING);
+        order.setStatus(Status.PAYMENT_PENDING);
+    }
+
+    @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = "userOrder", allEntries = true),
+            @CacheEvict(value = "allOrders", allEntries = true)
+    })
+    @Scheduled(fixedDelayString = "${order.payment-expiration-check-ms:30000}")
+    public void cancelExpiredUnpaidOrders() {
+        LocalDateTime expiredBefore = LocalDateTime.now().minus(Duration.ofMinutes(15));
+        List<OrderEntity> expiredOrders = orderRepo.findUnpaidOrdersExpired(
+                List.of(Status.PAYMENT_PENDING, Status.PAYMENT_FAILED), expiredBefore);
+
+        for (OrderEntity order : expiredOrders) {
+            try {
+                inventoryClient.release(order.getId());
+                int updated = orderRepo.updateStatusIfCurrent(order.getId(),
+                        List.of(Status.PAYMENT_PENDING, Status.PAYMENT_FAILED), Status.CANCELLED);
+                if (updated > 0) {
+                    order.setStatus(Status.CANCELLED);
+                    order.setCancellationReason("PAYMENT_TIMEOUT");
+                    orderRepo.save(order);
+                    log.info("Cancelled unpaid order {} after its payment window expired", order.getId());
+                }
+            } catch (Exception exception) {
+                log.error("Could not expire unpaid order {}; it will be retried", order.getId(), exception);
+            }
+        }
     }
 }

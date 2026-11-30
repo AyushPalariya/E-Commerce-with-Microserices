@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.extern.slf4j.Slf4j;
 import org.hibernate.annotations.Parameter;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -26,7 +27,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/products")
 @Tag(name = "Products APIs",description = "RestApis for managing Products")
-public class ProductController {
+@Slf4j
+public class ProductController{
     @Autowired
     private ProductService productService;
 
@@ -35,6 +37,7 @@ public class ProductController {
     @GetMapping("/search")
     public ResponseEntity<Page<Product>> searchProduct(@RequestParam String keyword,@RequestParam(defaultValue = "0") int page,
                                                        @RequestParam(defaultValue = "20") int size){
+        log.info("Search keyword is :{}",keyword);
         return ResponseEntity.ok().body(productService.search(keyword,page,size));
     }
     //admin

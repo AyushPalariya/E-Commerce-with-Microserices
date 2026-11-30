@@ -1,0 +1,306 @@
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-root}
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  mysql-init:
+    image: mysql:8.4
+    env_file:
+      - ./EnvFile.env
+    depends_on:
+      mysql:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        for db in ZecAuthDB ZecInventoryDB ZecOrderDB ZecPaymentDB ZecProductDB ZecUserDB; do
+          mysql -h mysql -uroot --password="$$DB_PASSWORD" -e "CREATE DATABASE IF NOT EXISTS $$db" || exit 1;
+        done
+    restart: "no"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  kafka:
+    image: apache/kafka:4.4.0
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - "9092:9092"
+    volumes:
+      - kafka-storage:/var/lib/kafka
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+    restart: unless-stopped
+
+  config-server:
+    build:
+      context: ./ConfigServer
+    env_file:
+      - ./EnvFile.env
+    environment:
+      EUREKA_URL: http://eureka:8081/eureka/
+    ports:
+      - "8078:8078"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8078'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+    restart: on-failure
+
+  eureka:
+    build:
+      context: ./EurekaDiscovery
+    env_file:
+      - ./EnvFile.env
+    environment:
+      CONFIG_SERVER_URL: http://config-server:8078
+      EUREKA_URL: http://eureka:8081/eureka/
+    ports:
+      - "${EUREKA_PORT:-8081}:8081"
+    depends_on:
+      config-server:
+        condition: service_healthy
+    restart: on-failure
+
+  admin-server:
+    build:
+      context: ./AdminServer
+    env_file:
+      - ./EnvFile.env
+    environment:
+      CONFIG_SERVER_URL: http://config-server:8078
+      EUREKA_URL: http://eureka:8081/eureka/
+    ports:
+      - "${ADMIN_SERVER_PORT:-8079}:8079"
+    depends_on:
+      config-server:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+    restart: on-failure
+
+  api-gateway:
+    build:
+      context: ./ApiGateway
+    env_file:
+      - ./EnvFile.env
+    environment:
+      CONFIG_SERVER_URL: http://config-server:8078
+      EUREKA_URL: http://eureka:8081/eureka/
+    ports:
+      - "${API_GATEWAY_PORT:-8080}:8080"
+    depends_on:
+      config-server:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+    restart: on-failure
+
+  auth-service:
+    build:
+      context: ./AuthService
+    env_file:
+      - ./EnvFile.env
+    environment:
+      CONFIG_SERVER_URL: http://config-server:8078
+      EUREKA_URL: http://eureka:8081/eureka/
+      AUTH_DB_URL: jdbc:mysql://mysql:3306/ZecAuthDB
+      REDIS_HOST: redis
+      KAFKA_BOOTSTRAP_SERVER: kafka:9092
+    ports:
+      - "${AUTH_SERVICE_PORT:-8082}:8082"
+    depends_on:
+      mysql-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+    restart: on-failure
+
+  user-service:
+    build:
+      context: ./UserService
+    env_file:
+      - ./EnvFile.env
+    environment:
+      CONFIG_SERVER_URL: http://config-server:8078
+      EUREKA_URL: http://eureka:8081/eureka/
+      USER_DB_URL: jdbc:mysql://mysql:3306/ZecUserDB
+      REDIS_HOST: redis
+    ports:
+      - "${USER_SERVICE_PORT:-8083}:8083"
+    depends_on:
+      mysql-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+    restart: on-failure
+
+  product-service:
+    build:
+      context: ./ProductService
+    env_file:
+      - ./EnvFile.env
+    environment:
+      CONFIG_SERVER_URL: http://config-server:8078
+      EUREKA_URL: http://eureka:8081/eureka/
+      PRODUCT_DB_URL: jdbc:mysql://mysql:3306/ZecProductDB
+      REDIS_HOST: redis
+    ports:
+      - "${PRODUCT_SERVICE_PORT:-8084}:8084"
+    depends_on:
+      mysql-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+    restart: on-failure
+
+  order-service:
+    build:
+      context: ./OrderService
+    env_file:
+      - ./EnvFile.env
+    environment:
+      CONFIG_SERVER_URL: http://config-server:8078
+      EUREKA_URL: http://eureka:8081/eureka/
+      ORDER_DB_URL: jdbc:mysql://mysql:3306/ZecOrderDB
+      REDIS_HOST: redis
+    ports:
+      - "${ORDER_SERVICE_PORT:-8085}:8085"
+    depends_on:
+      mysql-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+    restart: on-failure
+
+  payment-service:
+    build:
+      context: ./PaymentService
+    env_file:
+      - ./EnvFile.env
+    environment:
+      CONFIG_SERVER_URL: http://config-server:8078
+      EUREKA_URL: http://eureka:8081/eureka/
+      PAYMENT_DB_URL: jdbc:mysql://mysql:3306/ZecPaymentDB
+      REDIS_HOST: redis
+      KAFKA_BOOTSTRAP_SERVER: kafka:9092
+    ports:
+      - "${PAYMENT_SERVICE_PORT:-8086}:8086"
+    depends_on:
+      mysql-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+    restart: on-failure
+
+  inventory-service:
+    build:
+      context: ./InventoryService
+    env_file:
+      - ./EnvFile.env
+    environment:
+      CONFIG_SERVER_URL: http://config-server:8078
+      EUREKA_URL: http://eureka:8081/eureka/
+      INVENTORY_DB_UR: jdbc:mysql://mysql:3306/ZecInventoryDB
+      REDIS_HOST: redis
+    ports:
+      - "${INVENTORY_SERVICE_PORT:-8087}:8087"
+    depends_on:
+      mysql-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+    restart: on-failure
+
+  email-service:
+    build:
+      context: ./EmailService
+    env_file:
+      - ./EnvFile.env
+    environment:
+      CONFIG_SERVER_URL: http://config-server:8078
+      EUREKA_URL: http://eureka:8081/eureka/
+      KAFKA_BOOTSTRAP_SERVER: kafka:9092
+    ports:
+      - "${EMAIL_SERVICE_PORT:-8090}:8090"
+    depends_on:
+      kafka:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+    restart: on-failure
+
+volumes:
+  mysql-data:
+  redis-data:
+  kafka-storage:

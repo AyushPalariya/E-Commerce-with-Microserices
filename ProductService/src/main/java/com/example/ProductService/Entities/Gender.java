@@ -1,5 +1,5 @@
 package com.example.ProductService.Entities;
 
 public enum Gender {
-    MALE,FEMALE,UNISEX
+    MALE,FEMALE,UNISEX,BOYS,GIRLS
 }

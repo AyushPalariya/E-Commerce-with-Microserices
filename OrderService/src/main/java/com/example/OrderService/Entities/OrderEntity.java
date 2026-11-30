@@ -25,6 +25,7 @@ public class OrderEntity {
     private Double totalAmount;
     @Enumerated(EnumType.STRING)
     private Status status;
+    private String cancellationReason;
     @CreationTimestamp
     private LocalDateTime datetime;
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL)

@@ -27,7 +27,6 @@ import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 
@@ -52,7 +51,9 @@ public class ProductService {
             @CacheEvict(value = "trending",allEntries = true),
             @CacheEvict(value = "categoryProducts",allEntries = true),
             @CacheEvict(value = "searchProducts",allEntries = true),
-            @CacheEvict(value = "recentlyProducts",allEntries = true)
+            @CacheEvict(value = "recentlyProducts",allEntries = true),
+            @CacheEvict(value = "categoryGenderProducts",allEntries = true),
+            @CacheEvict(value = "onSale",allEntries = true)
     })
     public List<Product> addProduct(List<Product> products) {
         if (products == null || products.isEmpty()) throw new BadRequestException("At least one product is required!");
@@ -98,7 +99,9 @@ public class ProductService {
             @CacheEvict(value = "trending",allEntries = true),
             @CacheEvict(value = "categoryProducts",allEntries = true),
             @CacheEvict(value = "searchProducts",allEntries = true),
-            @CacheEvict(value = "recentlyProducts",allEntries = true)
+            @CacheEvict(value = "recentlyProducts",allEntries = true),
+            @CacheEvict(value = "categoryGenderProducts",allEntries = true),
+            @CacheEvict(value = "onSale",allEntries = true)
     })
     @Transactional
     public Product updateProduct(Long id, Map<String,Object> mp){
@@ -116,7 +119,7 @@ public class ProductService {
                 case "gender" -> p.setGender(asGender(value));
                 case "discountPercentage" -> {
                     p.setDiscountPercentage(asLong(value, key));
-                    if(p.getDiscountPercentage()>=15) p.setOnSale(true);
+                    if(p.getDiscountPercentage()>=10) p.setOnSale(true);
                     else p.setOnSale(false);
                 }
                 case "avgRating" -> p.setAvgRating(asDouble(value, key));
@@ -145,7 +148,9 @@ public class ProductService {
             @CacheEvict(value = "trending",allEntries = true),
             @CacheEvict(value = "categoryProducts",allEntries = true),
             @CacheEvict(value = "searchProducts",allEntries = true),
-            @CacheEvict(value = "recentlyProducts",allEntries = true)
+            @CacheEvict(value = "recentlyProducts",allEntries = true),
+            @CacheEvict(value = "categoryGenderProducts",allEntries = true),
+            @CacheEvict(value = "onSale",allEntries = true)
     })
     @Transactional
     public Map<String,String> deleteProduct(List<Long> ids){
@@ -193,7 +198,9 @@ public class ProductService {
             @CacheEvict(value = "trending",allEntries = true),
             @CacheEvict(value = "categoryProducts",allEntries = true),
             @CacheEvict(value = "searchProducts",allEntries = true),
-            @CacheEvict(value = "recentlyProducts",allEntries = true)
+            @CacheEvict(value = "recentlyProducts",allEntries = true),
+            @CacheEvict(value = "categoryGenderProducts",allEntries = true),
+            @CacheEvict(value = "onSale",allEntries = true)
     })
     public void clearProductCache() {
         System.out.println("Product cache cleared!");
@@ -223,18 +230,17 @@ public class ProductService {
     @Transactional
     @Cacheable(
             value = "searchProducts",
-            key = "#keyword.trim().toLowerCase() + '-' + #page + '-' + T(java.lang.Math).min(#size, 20)"
+            key = "(#keyword == null ? '' : #keyword.trim().toLowerCase()) + '-' + #page + '-' + T(java.lang.Math).min(#size, 20)"
     )
     public Page<Product> search(String keyword, int page, int size){
         if(keyword==null||keyword.isBlank()) throw new BadRequestException("Please search something!");
         if (page < 0 || size <= 0) {
             throw new BadRequestException("Invalid pagination parameters!");
         }
+        keyword = keyword.trim();
         size=Math.min(size,20);
-        Pageable pageable= PageRequest.of(page,size, Sort.by("avgRating").descending().and(Sort.by("amount").ascending()));
-        Page<Products> result=
-                productRepo.findByNameContainingIgnoreCaseOrCategoryContainingIgnoreCaseOrDescriptionContainingIgnoreCase(keyword, keyword, keyword, pageable);
-        if(result.isEmpty()||page>=result.getTotalPages())  throw new BadRequestException("Page does not exist!");
+        Pageable pageable = PageRequest.of(page, size);
+        Page<Products> result = productRepo.searchByKeywordOrderByLowestVariantPrice(keyword, pageable);
         return result.map(this::toDto);
     }
 
@@ -284,7 +290,7 @@ public class ProductService {
         entity.setGender(Gender.valueOf(product.getGender()));
         Long disPer=product.getDiscountPercentage();
         entity.setDiscountPercentage(disPer);
-        entity.setOnSale(disPer >= 15);
+        entity.setOnSale(disPer >= 10);
         List<Colors> colors = new ArrayList<>();
         for(ColorDto cd:product.getColors()){
             Colors cc=new Colors();
@@ -365,19 +371,6 @@ public class ProductService {
         }
     }
 
-    private Boolean asBoolean(Object value, String field) {
-        if (!(value instanceof Boolean booleanValue))
-            throw new BadRequestException(field + " must be true or false!");
-        return booleanValue;
-    }
-
-    private List<String> asStringList(Object value, String field) {
-        if (!(value instanceof List<?> values)
-                || values.stream().anyMatch(item -> !(item instanceof String)))
-            throw new BadRequestException(field + " must be a list of strings!");
-        return values.stream().map(String.class::cast).toList();
-    }
-
     private Double asDouble(Object value, String field) {
         if (value == null) return null;
         if (!(value instanceof Number number)) throw new BadRequestException(field + " must be numeric!");
@@ -408,7 +401,9 @@ public class ProductService {
             @CacheEvict(value = "trending",allEntries = true),
             @CacheEvict(value = "categoryProducts",allEntries = true),
             @CacheEvict(value = "searchProducts",allEntries = true),
-            @CacheEvict(value = "recentlyProducts",allEntries = true)
+            @CacheEvict(value = "recentlyProducts",allEntries = true),
+            @CacheEvict(value = "categoryGenderProducts",allEntries = true),
+            @CacheEvict(value = "onSale",allEntries = true)
     })
     @Transactional
     public void deleteAll() {

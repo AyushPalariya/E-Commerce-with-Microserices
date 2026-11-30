@@ -19,6 +19,6 @@ public interface ReservationRepo extends JpaRepository<ReservationEntity,Long> {
     List<ReservationEntity> findByOrderIdAndStatus(Long orderId, Status status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select r from ReservationEntity r where r.status = :status and r.expiredAt <= :now and (r.paymentStarted = false or r.paymentStarted is null)")
+    @Query("select r from ReservationEntity r where r.status = :status and r.expiredAt <= :now")
     List<ReservationEntity> findExpiredUnpaid(@Param("status") Status status, @Param("now") LocalDateTime now);
 }

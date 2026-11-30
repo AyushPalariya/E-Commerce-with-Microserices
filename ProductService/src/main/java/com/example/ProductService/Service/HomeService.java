@@ -50,7 +50,10 @@ public class HomeService {
 
         return result.map(this::toDto);
     }
-
+    @Cacheable(
+            value = "onSale",
+            key = "#page + '-' + T(java.lang.Math).min(#size, 12)"
+    )
     @Transactional(readOnly = true)
     public Page<Product> saleProducts(int page, int size) {
         if (page < 0 || size <= 0) {
@@ -170,7 +173,7 @@ public class HomeService {
 
     @Transactional(readOnly = true)
     @Cacheable(
-            value = "categoryProducts",
+            value = "categoryGenderProducts",
             key = "'gender-' + #gender.name() + '-' + #page + '-' + T(java.lang.Math).min(#size, 12)"
     )
     public Page<Product> getGenderProducts(Gender gender, int page, int size) {

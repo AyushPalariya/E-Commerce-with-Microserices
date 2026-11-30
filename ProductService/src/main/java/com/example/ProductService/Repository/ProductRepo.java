@@ -22,6 +22,26 @@ public interface ProductRepo extends JpaRepository<Products,Long> {
             Pageable pageable
     );
 
+    @Query(value = """
+            select p
+            from Products p
+            left join p.colors c
+            left join c.sizes s
+            where lower(p.name) like lower(concat('%', :keyword, '%'))
+               or lower(p.category) like lower(concat('%', :keyword, '%'))
+               or lower(p.description) like lower(concat('%', :keyword, '%'))
+            group by p
+            order by min(s.amount) asc, p.avgRating desc, p.created desc
+            """,
+            countQuery = """
+            select count(distinct p.id)
+            from Products p
+            where lower(p.name) like lower(concat('%', :keyword, '%'))
+               or lower(p.category) like lower(concat('%', :keyword, '%'))
+               or lower(p.description) like lower(concat('%', :keyword, '%'))
+            """)
+    Page<Products> searchByKeywordOrderByLowestVariantPrice(@Param("keyword") String keyword, Pageable pageable);
+
 
     @Query("""
         Select new com.example.ProductService.Dto.VerifyProduct(p.id,p.name)

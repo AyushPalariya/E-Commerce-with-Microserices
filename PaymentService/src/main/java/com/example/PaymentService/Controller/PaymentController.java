@@ -5,6 +5,7 @@ import com.example.PaymentService.Dto.PaymentPackage.PaymentPayLoad;
 import com.example.PaymentService.Dto.PaymentResponseDto;
 import com.example.PaymentService.Service.PaymentService;
 import com.razorpay.RazorpayException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -13,8 +14,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.security.Signature;
-
 @RestController
 @RequestMapping("/payment")
 @Slf4j
@@ -22,6 +21,8 @@ import java.security.Signature;
 public class PaymentController {
     @Autowired
     private PaymentService paymentService;
+    @Autowired
+    private ObjectMapper objectMapper;
     @Operation(summary = "Initial payment Api after orderPlace",description = "Give OrderId as a PathVariable and accessToken of User or Admin")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/initiate/{orderId}")
@@ -32,10 +33,15 @@ public class PaymentController {
     //webhooks
     @Operation(summary = "Automatically call when an event occurs")
     @PostMapping("/webhooks")
-    public ResponseEntity<Void> paymentWebhooks(@RequestBody(required = false) PaymentPayLoad payload,
+    public ResponseEntity<Void> paymentWebhooks(@RequestBody String rawBody,
                                                 @RequestHeader("X-Razorpay-Signature") String signature){
         log.info("WebHooks called..");
-        paymentService.verify(signature,payload);
+        try {
+            PaymentPayLoad payload = objectMapper.readValue(rawBody, PaymentPayLoad.class);
+            paymentService.verify(signature, rawBody, payload);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+            throw new IllegalArgumentException("Invalid Razorpay webhook payload", exception);
+        }
 
 
         return ResponseEntity.noContent().build();

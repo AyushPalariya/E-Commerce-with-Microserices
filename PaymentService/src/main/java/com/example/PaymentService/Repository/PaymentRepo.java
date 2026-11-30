@@ -10,11 +10,14 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
 public interface PaymentRepo extends JpaRepository<PaymentEntity,Long> {
     Optional<PaymentEntity> findByOrderId(Long orderId);
+    List<PaymentEntity> findByStatusAndExpiresAtLessThanEqual(Status status, LocalDateTime expiresAt);
+    List<PaymentEntity> findByStatusIn(List<Status> statuses);
 
     @Modifying
     @Query("""

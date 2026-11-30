@@ -21,6 +21,7 @@ public class PaymentEntity {
     private String raz_order_id;
     @Column(unique = true)
     private String raz_payment_id;//null
+    private String razorpayRefundId;
     private Double amount;
     @Enumerated(EnumType.STRING)
     private Status status;
@@ -29,6 +30,7 @@ public class PaymentEntity {
     @CreationTimestamp
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private LocalDateTime expiresAt;
 
 
 
