@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.io.Serializable;
@@ -24,6 +25,7 @@ public class Products implements Serializable {
     private String description;
     private String name;
     @OneToMany(mappedBy = "products", cascade = CascadeType.ALL, orphanRemoval = true)
+    @BatchSize(size = 50)
     private List<Colors> colors;
     private Double avgRating;
     @Enumerated(value = EnumType.STRING)

@@ -5,6 +5,7 @@ import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
@@ -24,6 +25,7 @@ public class InventoryEntity {
     @Enumerated(EnumType.STRING)
     private Gender gender;
     @OneToMany(mappedBy = "inventory",cascade = CascadeType.ALL)
+    @BatchSize(size = 50)
     private List<Colors> colors;
     @CreationTimestamp
     private LocalDateTime createdAt;

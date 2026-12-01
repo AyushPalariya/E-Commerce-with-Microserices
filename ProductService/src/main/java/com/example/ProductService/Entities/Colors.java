@@ -4,6 +4,7 @@ import com.example.ProductService.Dto.Product;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.BatchSize;
 
 import java.io.Serializable;
 import java.util.List;
@@ -21,6 +22,7 @@ public class Colors implements Serializable {
     private Long colorOrderSequence;
     private String images;
     @OneToMany(mappedBy = "colors", cascade = CascadeType.ALL)
+    @BatchSize(size = 50)
     private List<Sizes> sizes;
     @ManyToOne
     @JoinColumn(name = "product_id",referencedColumnName = "id")

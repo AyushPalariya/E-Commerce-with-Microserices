@@ -193,7 +193,7 @@ services:
     environment:
       CONFIG_SERVER_URL: http://config-server:8078
       EUREKA_URL: http://eureka:8081/eureka/
-      PRODUCT_DB_URL: jdbc:mysql://mysql:3306/ZecProductDB
+      PRODUCT_DB_URL: jdbc:mysql://host.docker.internal:3306/ZecProductDB
       REDIS_HOST: redis
     ports:
       - "${PRODUCT_SERVICE_PORT:-8084}:8084"

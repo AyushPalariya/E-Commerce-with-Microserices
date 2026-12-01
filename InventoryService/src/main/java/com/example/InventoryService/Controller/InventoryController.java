@@ -34,47 +34,71 @@ public class InventoryController {
                     content = @Content(
                             mediaType = "application/json",
                             examples = @ExampleObject(
-                                    value = """
-                                            {
-                                                "name": "Modern Joggers 050",
-                                                "productId": 150,
+                                    value = """ 
+                                            [
+                                              {
+                                                "name": "Cotton Casual Shirt",
+                                                "productId": 1,
                                                 "gender": "UNISEX",
                                                 "colors": [
                                                   {
-                                                    "colorId": 350,
-                                                    "color": "Black",
-                                                    "images": "/images/products/050/black.jpg",
+                                                    "colorId": 1,
+                                                    "color": "Olive Green",
+                                                    "images": "https://placehold.co/600x800?text=APH%20Casual%20Shirt%20Olive%20Green",
                                                     "sizes": [
                                                       {
-                                                        "sizeId": 550,
-                                                        "size": "S",
-                                                        "totalQuantity": 55
-                                                      },
-                                                      {
-                                                        "sizeId": 551,
+                                                        "sizeId": 1,
                                                         "size": "M",
-                                                        "totalQuantity": 72
+                                                        "totalQuantity": 38
                                                       },
                                                       {
-                                                        "sizeId": 552,
+                                                        "sizeId": 2,
                                                         "size": "L",
-                                                        "totalQuantity": 89
+                                                        "totalQuantity": 51
                                                       },
                                                       {
-                                                        "sizeId": 553,
+                                                        "sizeId": 3,
                                                         "size": "XL",
-                                                        "totalQuantity": 25
+                                                        "totalQuantity": 39
                                                       },
                                                       {
-                                                        "sizeId": 554,
+                                                        "sizeId": 4,
                                                         "size": "XXL",
-                                                        "totalQuantity": 42
+                                                        "totalQuantity": 49
+                                                      }
+                                                    ]
+                                                  },
+                                                  {
+                                                    "colorId": 2,
+                                                    "color": "Bottle Green",
+                                                    "images": "https://placehold.co/600x800?text=APH%20Casual%20Shirt%20Bottle%20Green",
+                                                    "sizes": [
+                                                      {
+                                                        "sizeId": 5,
+                                                        "size": "M",
+                                                        "totalQuantity": 44
+                                                      },
+                                                      {
+                                                        "sizeId": 6,
+                                                        "size": "L",
+                                                        "totalQuantity": 41
+                                                      },
+                                                      {
+                                                        "sizeId": 7,
+                                                        "size": "XL",
+                                                        "totalQuantity": 28
+                                                      },
+                                                      {
+                                                        "sizeId": 8,
+                                                        "size": "XXL",
+                                                        "totalQuantity": 30
                                                       }
                                                     ]
                                                   }
                                                 ]
                                               }
-                """
+                                            ]
+                                            """
                             )
                     )
             ),
