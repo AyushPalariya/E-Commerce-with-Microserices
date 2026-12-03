@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -65,15 +66,28 @@ public class OrderController {
     @Operation(summary = "Get All Orders",description = "Give accessToken of Admin in Authorization.")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/getAllOrders")
-    public ResponseEntity<List<OrderPlace>> getAllOrder(){
-        return ResponseEntity.status(HttpStatus.OK).body(orderService.getAllOrder());
+    public ResponseEntity<Page<OrderPlace>> getAllOrder(
+            @RequestParam(defaultValue = "0") int page,
+             @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(orderService.getAllOrder(page, size));
+    }
+    @Operation(summary = "Search orders by customer name or email", description = "Requires an admin access token")
+    @SecurityRequirement(name = "bearerAuth")
+    @GetMapping("/search")
+    public ResponseEntity<Page<OrderPlace>> searchOrders(
+            @RequestParam String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(orderService.searchOrders(keyword, page, size));
     }
     @Operation(summary = "Get my Orders",description = "Give accessToken of User or Admin in Authorization ")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/my-orders")
-    public ResponseEntity<List<OrderPlace>> getOrderByUserId(
-            @RequestHeader("X-Authenticated-User-Id") Long userId) {
-        return ResponseEntity.ok(orderService.getOrderByUserId(userId));
+    public ResponseEntity<Page<OrderPlace>> getOrderByUserId(
+            @RequestHeader("X-Authenticated-User-Id") Long userId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(orderService.getOrderByUserId(userId, page, size));
     }
     @GetMapping("/test")
     public ResponseEntity<String> test(){

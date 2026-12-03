@@ -25,17 +25,14 @@ public class SecurityConfig {
     @Autowired
     private JwtFilter jwtFilter;
     private String[] publicUrls=
-            {       //after testing products define role ADMIN
-                    "/products/**",
-                    "/auth/**",
+            {
+                    "/products/search/**",
+                    "/products/getAll",
+                    "/products/get/**",
                     "/home/**",
+                    "/auth/**",
                     "/actuator/**",
-                    //after testing user/getAllProfile and order/getAllOrders define role ADMIN
-                    "/user/getAllProfile",
-                    "/order/getAllOrders",
                     "/payment/webhooks",
-                    //after testing define admin role
-                    "/inventory/**",
                     //swagger
                     "/swagger-ui/**",
                     "/webjars/**",
@@ -49,6 +46,39 @@ public class SecurityConfig {
                     "/order/v3/api-docs/**",
                     "/inventory/v3/api-docs/**"
             };
+    private String[] admin_urls={
+            //products
+            "/products/add",
+            "/products/update/**",
+            "/products/bulk",
+            "/products/verify",
+            "/products/deleteCache",
+            "/products/delete",
+            "/products/deleteAll",
+            //inventory
+            "/inventory/**",
+            //auth
+            "/auth/delete/**",
+            //orders
+            "/order/internal/**",
+            "/order/test",
+            "/order/delete/**",
+            "/order/getAllOrders",
+            "/order/search",
+            //user
+            "/user/getAllProfile",
+            "/user/search"
+    };
+    private String[] user_urls={
+            "/order/place/**",
+            "/order/my-orders",
+            "/payment/**",
+            "/user/profile",
+            "/user/update",
+            "/user/me",
+            "/user/delete"
+    };
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity httpSecurity){
         httpSecurity.csrf((csrf)->csrf.disable())
@@ -58,13 +88,9 @@ public class SecurityConfig {
                 .sessionManagement((sm)->sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(req->req
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers("/auth/delete/{email}").hasAnyRole("USER","ADMIN")
                         .requestMatchers(publicUrls).permitAll()
-                        .requestMatchers("/user/**").hasAnyRole("ADMIN","USER")
-                        .requestMatchers("/order/**").hasAnyRole("USER","ADMIN")
-                        .requestMatchers("/payment/**").hasAnyRole("USER","ADMIN")
-                        .requestMatchers("/products/search").hasAnyRole("ADMIN","USER")
-                        .requestMatchers("/admin/**").hasRole("ADMIN")
+                        .requestMatchers(user_urls).hasAnyRole("ADMIN","USER")
+                        .requestMatchers(admin_urls).hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(ex->ex.authenticationEntryPoint((request, response, authException) ->
                 {

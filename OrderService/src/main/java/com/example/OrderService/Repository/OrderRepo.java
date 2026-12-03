@@ -2,6 +2,8 @@ package com.example.OrderService.Repository;
 
 import com.example.OrderService.Entities.OrderEntity;
 import com.example.OrderService.Entities.Status;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -14,11 +16,16 @@ import java.time.LocalDateTime;
 @Repository
 public interface OrderRepo extends JpaRepository<OrderEntity,Long > {
 
-    @Query("Select Distinct o From OrderEntity o Left Join Fetch o.items")
+    @Query("Select Distinct o From OrderEntity o Left Join Fetch o.items Order By o.id Desc")
     List<OrderEntity> findAllOrderWithItems();
 
     @Query("Select Distinct o From OrderEntity o Left Join Fetch o.items Where o.userId = :userId")
     List<OrderEntity> findOrdersByUserIdWithItems(@Param("userId") Long userId);
+
+    Page<OrderEntity> findByUserId(Long userId, Pageable pageable);
+
+    Page<OrderEntity> findByUserNameContainingIgnoreCaseOrUserEmailContainingIgnoreCase(
+            String userName, String userEmail, Pageable pageable);
 
     @Query("Select o From OrderEntity o Where o.status in :statuses and o.datetime <= :expiredBefore")
     List<OrderEntity> findUnpaidOrdersExpired(@Param("statuses") List<Status> statuses,

@@ -20,6 +20,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -180,7 +184,8 @@ public class InventoryService {
 
         LocalDateTime expiresAt = LocalDateTime.now().plusMinutes(15);
         List<ReservationEntity> reservations = items.stream()
-                .map(item -> new ReservationEntity(orderId, item.getProductId(), item.getSize(), item.getColor(),
+                .map(item -> new ReservationEntity(orderId, item.getProductId(),
+                        byProductId.get(item.getProductId()).getName(), item.getSize(), item.getColor(),
                         item.getQuantities(), Status.RESERVED, expiresAt))
                 .toList();
         inventoryRepo.saveAll(inventories);
@@ -188,18 +193,23 @@ public class InventoryService {
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(value = "allInventoryV2", key = "'all'")
-    public List<Inventory> getAllStock() {
-        return toDtos(inventoryRepo.findAll());
+    @Cacheable(value = "allInventoryV2", key = "#page + '-' + T(java.lang.Math).min(#size, 20)")
+    public Page<Inventory> getAllStock(int page, int size) {
+        if (page < 0 || size <= 0) throw new BadRequestExceptionClass("Invalid pagination parameters!");
+        size = Math.min(size, 20);
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "productId"));
+        return inventoryRepo.findAll(pageable).map(this::toDto);
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(value = "inventoryV2", key = "#productId")
-    public Inventory getStock(Long productId) {
-        if (productId == null || productId <= 0) throw new BadRequestExceptionClass("productId must be positive!");
-        InventoryEntity entity = inventoryRepo.findByProductId(productId)
-                .orElseThrow(() -> new BadRequestExceptionClass("Product not found with productId: " + productId));
-        return toDto(entity);
+    @Cacheable(value = "inventoryV2", key = "(#name == null ? '' : #name.trim().toLowerCase()) + '-' + #page + '-' + T(java.lang.Math).min(#size, 20)")
+    public Page<Inventory> getStock(String name, int page, int size) {
+        if (name == null || name.isBlank()) throw new BadRequestExceptionClass("name should not be null!");
+        if (page < 0 || size <= 0) throw new BadRequestExceptionClass("Invalid pagination parameters!");
+        size = Math.min(size, 20);
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "productId"));
+        Page<InventoryEntity> results = inventoryRepo.findByNameContainingIgnoreCase(name.trim(), pageable);
+        return results.map(this::toDto);
     }
 
     @Transactional
@@ -251,18 +261,25 @@ public class InventoryService {
     }
 
     @Transactional(readOnly = true)
-    public List<ReservationEntity> getReservedRecords() {
-        return reservationRepo.findByStatus(Status.RESERVED);
+    public Page<ReservationEntity> getReservedRecords(int page, int size) {
+        return reservationsByStatus(Status.RESERVED, page, size);
     }
 
     @Transactional(readOnly = true)
-    public List<ReservationEntity> getReleasedRecords() {
-        return reservationRepo.findByStatus(Status.RELEASED);
+    public Page<ReservationEntity> getReleasedRecords(int page, int size) {
+        return reservationsByStatus(Status.RELEASED, page, size);
     }
 
     @Transactional(readOnly = true)
-    public List<ReservationEntity> getConfirmedRecords() {
-        return reservationRepo.findByStatus(Status.CONFIRM);
+    public Page<ReservationEntity> getConfirmedRecords(int page, int size) {
+        return reservationsByStatus(Status.CONFIRM, page, size);
+    }
+
+    private Page<ReservationEntity> reservationsByStatus(Status status, int page, int size) {
+        if (page < 0 || size <= 0) throw new BadRequestExceptionClass("Invalid pagination parameters!");
+        size = Math.min(size, 20);
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
+        return reservationRepo.findByStatus(status, pageable);
     }
 
     @Transactional
@@ -425,5 +442,9 @@ public class InventoryService {
     public void deleteAll() {
         reservationRepo.deleteAll();
         inventoryRepo.deleteAll();
+    }
+    @CacheEvict(value = {"allInventoryV2", "inventoryV2"}, allEntries = true)
+    public void deleteCache() {
+        log.info("Cache inventory data deleted..");
     }
 }

@@ -62,7 +62,7 @@ public class ProductController{
     @Operation(summary = "Update Product by Id",description = "Give accessToken of admin in Authorization",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     required = true,
-                    description = "Product fields to update",
+                    description = "Product fields to update. To update images without replacing generated color and size IDs, send colorImages as a list of {colorId, images} objects.",
                     content = @Content(
                             mediaType = "application/json",
                             examples = @ExampleObject(
@@ -71,14 +71,21 @@ public class ProductController{
                 {
                     "description": "Premium cotton casual shirt",
                     "category": "Men",
-                    "img": "https://example.com/shirt.jpg",
                     "name": "Casual Shirt",
-                    "amount": 1499,
-                    "size": "L",
-                    "color": "Black",
-                    "gender": "Male",
+                    "avgRating": 4.5,
+                    "gender": "MALE",
                     "discountPercentage": 20,
-                    "avgRating": 4.5
+                    "colors": [
+                        {
+                            "color": "Black",
+                            "images": "https://example.com/shirt-black.jpg",
+                            "colorOrderSequence": 1,
+                            "sizes": [
+                                { "size": "L", "amount": 1499.0 },
+                                { "size": "M", "amount": 1399.0 }
+                            ]
+                        }
+                    ]
                 }
                 """
                             )

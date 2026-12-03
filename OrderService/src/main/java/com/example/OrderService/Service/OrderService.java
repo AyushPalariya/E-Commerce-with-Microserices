@@ -17,6 +17,10 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 
 import org.springframework.cache.annotation.Caching;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -139,18 +143,35 @@ public class OrderService {
 
         return orderPlace1;
     }
-    @Cacheable(value = "allOrders",key = "'all'")
+    @Cacheable(value = "allOrders", key = "#page + '-' + T(java.lang.Math).min(#size, 20)")
     @Transactional(readOnly = true)
-    public List<OrderPlace> getAllOrder() {
-        List<OrderEntity> all = orderRepo.findAllOrderWithItems();
-        return convertInDto(all);
+    public Page<OrderPlace> getAllOrder(int page, int size) {
+        if (page < 0 || size <= 0) throw new BadRequestException("Invalid pagination parameters!");
+        size = Math.min(size, 20);
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
+        return orderRepo.findAll(pageable).map(order -> convertInDto(List.of(order)).get(0));
     }
-    @Cacheable(value = "userOrder",key = "#userId")
+
     @Transactional(readOnly = true)
-    public List<OrderPlace> getOrderByUserId(Long userId) {
+    public Page<OrderPlace> searchOrders(String keyword, int page, int size) {
+        if (keyword == null || keyword.isBlank()) throw new BadRequestException("Search keyword is required!");
+        if (page < 0 || size <= 0) throw new BadRequestException("Invalid pagination parameters!");
+        String search = keyword.trim();
+        size = Math.min(size, 20);
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
+        Page<OrderEntity> matches = orderRepo
+                .findByUserNameContainingIgnoreCaseOrUserEmailContainingIgnoreCase(search, search, pageable);
+        return matches.map(order -> convertInDto(List.of(order)).get(0));
+    }
+    @Cacheable(value = "userOrder", key = "#userId + '-' + #page + '-' + T(java.lang.Math).min(#size, 20)")
+    @Transactional(readOnly = true)
+    public Page<OrderPlace> getOrderByUserId(Long userId, int page, int size) {
         if (userId == null || userId <= 0) throw new BadRequestException("User id must be positive!");
-        List<OrderEntity> orders = orderRepo.findOrdersByUserIdWithItems(userId);
-        return convertInDto(orders);
+        if (page < 0 || size <= 0) throw new BadRequestException("Invalid pagination parameters!");
+        size = Math.min(size, 20);
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
+        return orderRepo.findByUserId(userId, pageable)
+                .map(order -> convertInDto(List.of(order)).get(0));
     }
 
     private void validateOrder(OrderPlace orderPlace, String email, Long userId) {

@@ -17,6 +17,8 @@ public class ReservationEntity {
     private Long id;
     private Long orderId;
     private Long productId;
+    @Column(name = "product_name")
+    private String productName;
     private String size;
     private String color;
     private Long quantities;
@@ -39,5 +41,11 @@ public class ReservationEntity {
         this(orderId, productId, quantities, status, expiredAt);
         this.size = size;
         this.color = color;
+    }
+
+    public ReservationEntity(Long orderId, Long productId, String productName, String size, String color,
+                             Long quantities, Status status, LocalDateTime expiredAt) {
+        this(orderId, productId, size, color, quantities, status, expiredAt);
+        this.productName = productName;
     }
 }

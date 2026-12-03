@@ -87,14 +87,20 @@ public class AuthController {
                             )
                     )
             ))
-    @PostMapping("/register")
+    @PostMapping("/user/register")
     public ResponseEntity<UserRegistration> registration(@RequestBody UserRegistration userRegistration){
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(userRegistration));
     }
 
-    @Operation(summary = "Login Request")
-    @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@RequestBody UserLoginRequest userLogin,HttpServletResponse response){
+    @Operation(summary = "Login Request for user")
+    @PostMapping("/user/login")
+    public ResponseEntity<LoginResponse> userLogin(@RequestBody UserLoginRequest userLogin,HttpServletResponse response,HttpServletRequest request){
+        return ResponseEntity.status(HttpStatus.OK).body(authService.login(userLogin,response));
+    }
+
+    @Operation(summary = "Login Request for admin")
+    @PostMapping("/admin/login")
+    public ResponseEntity<LoginResponse> adminLogin(@RequestBody UserLoginRequest userLogin,HttpServletResponse response,HttpServletRequest request){
         return ResponseEntity.status(HttpStatus.OK).body(authService.login(userLogin,response));
     }
 

@@ -116,11 +116,12 @@ public class ProductService {
                 case "category" -> p.setCategory(asRequiredString(value, key));
                 case "name" -> p.setName(asRequiredString(value, key));
                 case "colors" -> replaceColors(p, value);
+                case "colorImages" -> updateColorImages(p, value);
                 case "gender" -> p.setGender(asGender(value));
                 case "discountPercentage" -> {
-                    p.setDiscountPercentage(asLong(value, key));
-                    if(p.getDiscountPercentage()>=10) p.setOnSale(true);
-                    else p.setOnSale(false);
+                    Long discountPercentage = asLong(value, key);
+                    p.setDiscountPercentage(discountPercentage);
+                    p.setOnSale(discountPercentage != null && discountPercentage >= 10);
                 }
                 case "avgRating" -> p.setAvgRating(asDouble(value, key));
                 default -> throw new BadRequestException("Unsupported product field: " + key);
@@ -371,6 +372,39 @@ public class ProductService {
         }
     }
 
+    private void updateColorImages(Products product, Object value) {
+        if (!(value instanceof List<?> updates) || updates.isEmpty())
+            throw new BadRequestException("colorImages must be a non-empty list!");
+
+        Map<Long, Colors> colorsById = new HashMap<>();
+        if (product.getColors() != null) {
+            for (Colors color : product.getColors()) {
+                if (color.getId() != null) colorsById.put(color.getId(), color);
+            }
+        }
+
+        Set<Long> updatedColorIds = new HashSet<>();
+        for (Object item : updates) {
+            if (!(item instanceof Map<?, ?> imageData))
+                throw new BadRequestException("Each color image update must be an object!");
+
+            Object rawColorId = imageData.get("colorId");
+            Long colorId = asLong(rawColorId, "colorId");
+            if (colorId == null || colorId <= 0
+                    || !(rawColorId instanceof Number number)
+                    || !Double.isFinite(number.doubleValue())
+                    || number.doubleValue() != colorId)
+                throw new BadRequestException("colorId must be a positive whole number!");
+            if (!updatedColorIds.add(colorId))
+                throw new BadRequestException("Each color can only be updated once per request!");
+
+            Colors color = colorsById.get(colorId);
+            if (color == null)
+                throw new BadRequestException("Color " + colorId + " does not belong to product " + product.getId() + "!");
+            color.setImages(asRequiredString(imageData.get("images"), "images"));
+        }
+    }
+
     private Double asDouble(Object value, String field) {
         if (value == null) return null;
         if (!(value instanceof Number number)) throw new BadRequestException(field + " must be numeric!");
@@ -386,11 +420,12 @@ public class ProductService {
     private Gender asGender(Object value) {
         if (value == null) return null;
         if (value instanceof Gender gender) return gender;
-        if (!(value instanceof String gender)) throw new BadRequestException("gender must be MALE or FEMALE!");
+        if (!(value instanceof String gender))
+            throw new BadRequestException("gender must be MALE, FEMALE, UNISEX, BOYS, or GIRLS!");
         try {
-            return Gender.valueOf(gender.toUpperCase());
+            return Gender.valueOf(gender.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException exception) {
-            throw new BadRequestException("gender must be MALE or FEMALE!");
+            throw new BadRequestException("gender must be MALE, FEMALE, UNISEX, BOYS, or GIRLS!");
         }
     }
     @Caching(evict = {

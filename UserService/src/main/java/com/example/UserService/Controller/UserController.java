@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -58,8 +59,19 @@ public class UserController {
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Get all Profile of users",description = "Required Access token of Admin")
     @GetMapping("/getAllProfile")
-    public ResponseEntity<List<UserProfile>> getAll(){
-        return new ResponseEntity<>(userService.getAllUserProfile(), HttpStatus.OK);
+    public ResponseEntity<Page<UserProfile>> getAll(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(userService.getAllUserProfile(page, size));
+    }
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Search user profiles by name or email", description = "Requires an admin access token")
+    @GetMapping("/search")
+    public ResponseEntity<Page<UserProfile>> searchUsers(
+            @RequestParam String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(userService.searchUserProfiles(keyword, page, size));
     }
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Get user profile",description = "Required Access token of User or Admin")

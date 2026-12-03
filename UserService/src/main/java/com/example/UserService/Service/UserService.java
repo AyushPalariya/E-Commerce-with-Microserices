@@ -13,6 +13,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
@@ -69,8 +73,21 @@ public class UserService {
                 .orElseThrow(() -> new NotFoundException("User profile not found for email: " + email));
     }
 
-    public List<UserProfile> getAllUserProfile(){
-        return userRepo.findAll();
+    public Page<UserProfile> getAllUserProfile(int page, int size){
+        if (page < 0 || size <= 0) throw new BadRequestException("Invalid pagination parameters!");
+        size = Math.min(size, 20);
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
+        return userRepo.findAll(pageable);
+    }
+
+    public Page<UserProfile> searchUserProfiles(String keyword, int page, int size) {
+        if (keyword == null || keyword.isBlank()) throw new BadRequestException("Search keyword is required!");
+        if (page < 0 || size <= 0) throw new BadRequestException("Invalid pagination parameters!");
+        size = Math.min(size, 20);
+        String search = keyword.trim();
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
+        return userRepo.findByNameContainingIgnoreCaseOrEmailContainingIgnoreCase(
+                search, search, pageable);
     }
     @Transactional
     @CacheEvict(value = "profile",key="#email")

@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -65,33 +66,6 @@ public class InventoryController {
                                                         "sizeId": 4,
                                                         "size": "XXL",
                                                         "totalQuantity": 49
-                                                      }
-                                                    ]
-                                                  },
-                                                  {
-                                                    "colorId": 2,
-                                                    "color": "Bottle Green",
-                                                    "images": "https://placehold.co/600x800?text=APH%20Casual%20Shirt%20Bottle%20Green",
-                                                    "sizes": [
-                                                      {
-                                                        "sizeId": 5,
-                                                        "size": "M",
-                                                        "totalQuantity": 44
-                                                      },
-                                                      {
-                                                        "sizeId": 6,
-                                                        "size": "L",
-                                                        "totalQuantity": 41
-                                                      },
-                                                      {
-                                                        "sizeId": 7,
-                                                        "size": "XL",
-                                                        "totalQuantity": 28
-                                                      },
-                                                      {
-                                                        "sizeId": 8,
-                                                        "size": "XXL",
-                                                        "totalQuantity": 30
                                                       }
                                                     ]
                                                   }
@@ -190,8 +164,10 @@ public class InventoryController {
     @Operation(summary = "Get all Stocks of inventory",description = "Required accessToken of admin")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/stocks")
-    public ResponseEntity<List<Inventory>> getAllStock(){
-        return ResponseEntity.ok(inventoryService.getAllStock());
+    public ResponseEntity<Page<Inventory>> getAllStock(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(inventoryService.getAllStock(page, size));
     }
     //admin
     @Operation(summary = "Update Inventory items",description = "Required accessToken of admin")
@@ -211,32 +187,47 @@ public class InventoryController {
         return new ResponseEntity<>(inventoryService.updateInventory(inventoryItems),HttpStatus.OK);
     }
     //admin
-    @Operation(summary = "Get stock of inventory with productId",description = "Required accessToken of admin")
+    @Operation(summary = "Search inventory by name", description = "Case-insensitive partial match with pagination; requires an admin access token")
     @SecurityRequirement(name = "bearerAuth")
-    @PostMapping("/stock/{productId}")
-    public ResponseEntity<Inventory> getStock(@PathVariable Long productId){
-        return new ResponseEntity<>(inventoryService.getStock(productId),HttpStatus.OK);
+    @PostMapping("/stock-name")
+    public ResponseEntity<Page<Inventory>> getStock(
+            @RequestParam String name,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return new ResponseEntity<>(inventoryService.getStock(name, page, size), HttpStatus.OK);
     }
     //admin
     @Operation(summary = "Get Reserved Data from Reservation",description = "Required accessToken of admin")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/reserved")
-    public ResponseEntity<List<ReservationEntity>> getReservedRecords(){
-        return new ResponseEntity<>(inventoryService.getReservedRecords(),HttpStatus.OK);
+    public ResponseEntity<Page<ReservationEntity>> getReservedRecords(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(inventoryService.getReservedRecords(page, size));
     }
     //admin
     @Operation(summary = "Get Released Data from Reservation",description = "Required accessToken of admin")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/released")
-    public ResponseEntity<List<ReservationEntity>> getReleasedRecords(){
-        return new ResponseEntity<>(inventoryService.getReleasedRecords(),HttpStatus.OK);
+    public ResponseEntity<Page<ReservationEntity>> getReleasedRecords(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(inventoryService.getReleasedRecords(page, size));
     }
     //admin
     @Operation(summary = "Get Confirmed Data from Reservation",description = "Required accessToken of admin")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/confirmed")
-    public ResponseEntity<List<ReservationEntity>> getConfirmedRecords(){
-        return new ResponseEntity<>(inventoryService.getConfirmedRecords(),HttpStatus.OK);
+    public ResponseEntity<Page<ReservationEntity>> getConfirmedRecords(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(inventoryService.getConfirmedRecords(page, size));
+    }
+    @DeleteMapping("/deleteCache")
+    @Operation(summary = "Delete inventory data from cache",description = "Required accessToken of admin")
+    public ResponseEntity<Void> deletecache(){
+        inventoryService.deleteCache();
+        return new ResponseEntity<>(HttpStatus.NO_CONTENT);
     }
 
 

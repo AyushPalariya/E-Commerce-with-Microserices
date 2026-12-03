@@ -39,6 +39,8 @@ razorpay:
   key:
     id: ${RAZORPAY_KEY_ID:rzp_test_Tw1N4IYHQuk1jL}
     secret: ${RAZORPAY_KEY_SECRET:lxrrf8Vq7ASfDzz2t3tFZGSS}
+  webhook:
+    secret: ${RAZORPAY_WEBHOOK_SECRET:Ayush9630263280}
 
 kafka:
   topic:
