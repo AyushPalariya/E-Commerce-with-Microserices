@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Data
-@Table(name="auth_table")
+@Table(name="auth_table",indexes = @Index(name="idx_email",columnList = "email"))
 @NoArgsConstructor
 public class AuthUserEntity implements Serializable {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
