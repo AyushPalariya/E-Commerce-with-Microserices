@@ -81,8 +81,6 @@ public class AuthController {
                         "email": "harsh.r@zecdata.com",
                         "name":"harsh",
                         "phone_no":"4567323432",
-                        
-                        
                         "password":"***"
                     }
                     """

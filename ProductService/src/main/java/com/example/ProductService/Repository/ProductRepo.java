@@ -28,13 +28,6 @@ public interface ProductRepo extends JpaRepository<Products,Long> {
     @EntityGraph(attributePaths = {"colors"})
     List<Products> findAllById(Iterable<Long> ids);
 
-    Page<Products>
-    findByNameContainingIgnoreCaseOrCategoryContainingIgnoreCaseOrDescriptionContainingIgnoreCase(
-            String name,
-            String category,
-            String description,
-            Pageable pageable
-    );
 
     @Query(value = """
             select p

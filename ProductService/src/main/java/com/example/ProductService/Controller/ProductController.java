@@ -18,8 +18,10 @@ import org.springframework.data.domain.Sort;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
@@ -41,11 +43,22 @@ public class ProductController{
         return ResponseEntity.ok().body(productService.search(keyword,page,size));
     }
     //admin
-    @Operation(summary = "Add new Product",description = "Give accessToken of admin in Authorization and ProductId,SizeId and ColorId and OnSale not send when adding Products")
+    @Operation(summary = "Add products from JSON",description = "Admin only; provide a JSON array. Each color must include an image URL.")
     @SecurityRequirement(name = "bearerAuth")
-    @PostMapping("/add")
+    @PostMapping(value = "/add", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<Product>> addProduct(@RequestBody List<Product> product){
         return ResponseEntity.status(HttpStatus.CREATED).body(productService.addProduct(product));
+    }
+    @Operation(summary = "Add multiple products with uploaded images", description = "Upload a products JSON array and map each image to a product index and color name")
+    @SecurityRequirement(name = "bearerAuth")
+    @PostMapping(value = "/add", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<List<Product>> addProductsWithImages(
+            @RequestPart("products") List<Product> products,
+            @RequestParam("productIndexes") List<Integer> productIndexes,
+            @RequestParam("colorNames") List<String> colorNames,
+            @RequestPart("images") List<MultipartFile> images) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(productService.addProductsWithImages(products, productIndexes, colorNames, images));
     }
     @Operation(summary = "Get all Products",description = "Products list")
     @GetMapping("/getAll")
@@ -78,7 +91,6 @@ public class ProductController{
                     "colors": [
                         {
                             "color": "Black",
-                            "images": "https://example.com/shirt-black.jpg",
                             "colorOrderSequence": 1,
                             "sizes": [
                                 { "size": "L", "amount": 1499.0 },
@@ -95,6 +107,18 @@ public class ProductController{
     @PatchMapping("/update/{id}")
     public ResponseEntity<Product> updateProduct(@PathVariable Long id, @RequestBody Map<String,Object> mp){
         return new ResponseEntity<>(productService.updateProduct(id,mp),HttpStatus.OK);
+    }
+    //admin
+    @Operation(summary = "Upload or replace a product color image and optionally rename the color")
+    @SecurityRequirement(name = "bearerAuth")
+    @PatchMapping(value = "/update/image/{productId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<Map<String,String>> updateImage(
+            @PathVariable Long productId,
+            @RequestParam Long colorId,
+            @RequestParam String colorName,
+            @RequestParam(required = false) String newColorName,
+            @RequestPart("file") MultipartFile file) {
+        return ResponseEntity.ok(productService.updateImage(productId, colorId, colorName, newColorName, file));
     }
     //admin
     @Operation(summary = "Delete all Products",description = "Give accessToken of admin in Authorization")

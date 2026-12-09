@@ -27,6 +27,7 @@ public class SecurityConfig {
     private String[] publicUrls=
             {
                     "/products/search/**",
+                    "/products/images/**",
                     "/products/getAll",
                     "/products/get/**",
                     "/home/**",

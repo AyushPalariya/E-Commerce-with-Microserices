@@ -7,13 +7,17 @@ import com.example.ProductService.Entities.Products;
 import com.example.ProductService.Entities.Sizes;
 import com.example.ProductService.ExceptionHandle.BadRequestException;
 import com.example.ProductService.Repository.ProductRepo;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +31,9 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class ProductServiceImageUpdateTests {
+    @TempDir
+    private Path imageDirectory;
+
     @Mock
     private ProductRepo productRepo;
 
@@ -39,6 +46,7 @@ class ProductServiceImageUpdateTests {
 
     @BeforeEach
     void setUp() {
+        ReflectionTestUtils.setField(productService, "folder", imageDirectory.toString());
         product = new Products();
         product.setId(10L);
         product.setCategory("Shirts");
@@ -86,5 +94,33 @@ class ProductServiceImageUpdateTests {
         )));
 
         assertEquals("old-image.jpg", color.getImages());
+    }
+
+    @Test
+    void updatesColorNameAndImageWithoutReplacingGeneratedVariantIds() {
+        when(productRepo.save(any(Products.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        MockMultipartFile image = new MockMultipartFile("file", "charcoal.png", "image/png", new byte[]{1, 2, 3});
+
+        Map<String, String> result = productService.updateImage(10L, 21L, "Black", "Charcoal", image);
+
+        assertEquals("Charcoal", color.getColor());
+        assertEquals("Charcoal", result.get("colorName"));
+        assertEquals(21L, color.getId());
+        assertEquals(31L, size.getId());
+        verify(productRepo).save(product);
+    }
+
+    @Test
+    void rejectsColorNameAlreadyUsedByAnotherColor() {
+        Colors existingColor = new Colors();
+        existingColor.setId(22L);
+        existingColor.setColor("Charcoal");
+        product.getColors().add(existingColor);
+        MockMultipartFile image = new MockMultipartFile("file", "charcoal.png", "image/png", new byte[]{1, 2, 3});
+
+        assertThrows(BadRequestException.class,
+                () -> productService.updateImage(10L, 21L, "Black", "Charcoal", image));
+
+        assertEquals("Black", color.getColor());
     }
 }

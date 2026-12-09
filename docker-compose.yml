@@ -195,8 +195,11 @@ services:
       EUREKA_URL: http://eureka:8081/eureka/
       PRODUCT_DB_URL: jdbc:mysql://mysql:3306/ZecProductDB
       REDIS_HOST: redis
+      PRODUCT_IMAGE_DIR: /app/uploads/products
     ports:
       - "${PRODUCT_SERVICE_PORT:-8084}:8084"
+    volumes:
+      - ./uploads/products:/app/uploads/products
     depends_on:
       mysql-init:
         condition: service_completed_successfully

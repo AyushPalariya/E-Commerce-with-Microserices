@@ -29,3 +29,6 @@ management:
     web:
       exposure:
         include: "*"
+
+products:
+  images: C:/Products
