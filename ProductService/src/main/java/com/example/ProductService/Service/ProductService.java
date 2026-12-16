@@ -18,7 +18,6 @@ import feign.FeignException;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
@@ -29,16 +28,12 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.util.UriUtils;
+import org.springframework.web.bind.annotation.GetMapping;
 
-
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -49,8 +44,6 @@ public class ProductService {
     private ProductRepo productRepo;
     @Autowired
     private InventoryFeign inventoryFeign;
-    @Value("${PRODUCT_IMAGE_DIR:${products.images:uploads/products}}")
-    private String folder;
     @Transactional
     @Caching(evict = {
             @CacheEvict(value = "product", allEntries = true),
@@ -82,7 +75,7 @@ public class ProductService {
                 if (color == null) throw new BadRequestException(colorLabel + " is required!");
                 if (color.getColor() == null || color.getColor().isBlank()) throw new BadRequestException(colorLabel + ": color name is required!");
                 if (color.getColorOrderSequence() == null || color.getColorOrderSequence() <= 0) throw new BadRequestException(colorLabel + ": sequence must be positive!");
-                if (color.getImages() == null || color.getImages().isBlank()) throw new BadRequestException(colorLabel + ": image URL is required!");
+                validateImageUrl(color.getImages(), colorLabel + ": image URL");
                 if (color.getSizes() == null || color.getSizes().isEmpty()) throw new BadRequestException(colorLabel + ": at least one size is required!");
                 for (SizeDto size : color.getSizes()) {
                     if (size == null || size.getSize() == null || size.getSize().isBlank() || size.getAmount() == null
@@ -100,94 +93,15 @@ public class ProductService {
         return productRepo.saveAll(entities).stream().map(this::toDto).toList();
     }
 
-    @Transactional
-    @Caching(evict = {
-            @CacheEvict(value = "product", allEntries = true), @CacheEvict(value = "allProducts", allEntries = true),
-            @CacheEvict(value = "newProducts", allEntries = true), @CacheEvict(value = "categoriesName", allEntries = true),
-            @CacheEvict(value = "trending", allEntries = true), @CacheEvict(value = "categoryProducts", allEntries = true),
-            @CacheEvict(value = "searchProducts", allEntries = true), @CacheEvict(value = "recentlyProducts", allEntries = true),
-            @CacheEvict(value = "categoryGenderProducts", allEntries = true), @CacheEvict(value = "onSale", allEntries = true)
-    })
-    public List<Product> addProductsWithImages(List<Product> products, List<Integer> productIndexes,
-                                                List<String> colorNames, List<MultipartFile> images) {
-        if (products == null || products.isEmpty()) throw new BadRequestException("At least one product is required!");
-        if (productIndexes == null || colorNames == null || images == null || images.isEmpty()
-                || productIndexes.size() != images.size() || colorNames.size() != images.size())
-            throw new BadRequestException("Provide a productIndex and colorName for every uploaded image!");
-        List<ColorDto> matchedColors = new ArrayList<>();
-        Set<String> targets = new HashSet<>();
-        Set<Integer> productsWithImages = new HashSet<>();
-        for (int i = 0; i < images.size(); i++) {
-            Integer productIndex = productIndexes.get(i);
-            String colorName = colorNames.get(i);
-            if (productIndex == null || productIndex < 0 || productIndex >= products.size())
-                throw new BadRequestException("Invalid productIndex for uploaded image at position " + i);
-            if (colorName == null || colorName.isBlank()) throw new BadRequestException("colorName is required for every image!");
-            Product product = products.get(productIndex);
-            if (product == null || product.getColors() == null) throw new BadRequestException("Product/color details missing for image at position " + i);
-            List<ColorDto> matches = product.getColors().stream().filter(c -> c != null && c.getColor() != null
-                    && c.getColor().equalsIgnoreCase(colorName.trim())).toList();
-            if (matches.size() != 1) throw new BadRequestException("colorName must match exactly one color on product index " + productIndex);
-            if (!targets.add(productIndex + ":" + matches.get(0).getColor().toLowerCase(Locale.ROOT)))
-                throw new BadRequestException("Only one image may be uploaded per product color!");
-            productsWithImages.add(productIndex);
-            matchedColors.add(matches.get(0));
-        }
-        if (productsWithImages.size() != products.size())
-            throw new BadRequestException("Upload at least one image for every product in the batch!");
-        List<String> storedUrls = new ArrayList<>();
+    private void validateImageUrl(String imageUrl, String fieldName) {
+        if (imageUrl == null || imageUrl.isBlank()) throw new BadRequestException(fieldName + " is required!");
         try {
-            for (int i = 0; i < images.size(); i++) {
-                String url = storeProductImage(products.get(productIndexes.get(i)).getName(), images.get(i));
-                storedUrls.add(url);
-                matchedColors.get(i).setImages(url);
-            }
-            return addProduct(products);
-        } catch (RuntimeException ex) {
-            deleteProductImages(storedUrls);
-            throw ex;
-        }
-    }
-
-    private String storeProductImage(String productName, MultipartFile image) {
-        if (image == null || image.isEmpty()) throw new BadRequestException("Image file is required!");
-        if (image.getSize() > 5 * 1024 * 1024) throw new BadRequestException("Image must be 5 MB or smaller!");
-        String extension = switch (image.getContentType() == null ? "" : image.getContentType()) {
-            case "image/jpeg" -> ".jpg"; case "image/png" -> ".png"; case "image/webp" -> ".webp";
-            default -> throw new BadRequestException("Only JPG, PNG, or WEBP images are supported!");
-        };
-        String filename = UUID.randomUUID() + extension;
-        String productDirectoryName = safeProductDirectoryName(productName);
-        Path rootDirectory = Paths.get(folder).toAbsolutePath().normalize();
-        Path directory = rootDirectory.resolve(productDirectoryName).normalize();
-        if (!directory.startsWith(rootDirectory)) throw new BadRequestException("Invalid product name for image storage!");
-        Path target = directory.resolve(filename);
-        try (var input = image.getInputStream()) {
-            Files.createDirectories(directory);
-            Files.copy(input, target);
-        } catch (IOException ex) {
-            throw new BadRequestException("Could not save uploaded image!");
-        }
-        return "/products/images/" + UriUtils.encodePathSegment(productDirectoryName, java.nio.charset.StandardCharsets.UTF_8) + "/" + filename;
-    }
-
-    private String safeProductDirectoryName(String productName) {
-        if (productName == null || productName.isBlank()) throw new BadRequestException("Product name is required for image storage!");
-        String directoryName = productName.trim().replaceAll("[\\\\/:*?\"<>|]", "_");
-        if (directoryName.isBlank() || directoryName.equals(".") || directoryName.equals(".."))
-            throw new BadRequestException("Invalid product name for image storage!");
-        return directoryName;
-    }
-
-    private void deleteProductImages(List<String> urls) {
-        Path rootDirectory = Paths.get(folder).toAbsolutePath().normalize();
-        for (String url : urls) {
-            String relativePath = url.startsWith("/products/images/")
-                    ? UriUtils.decode(url.substring("/products/images/".length()), java.nio.charset.StandardCharsets.UTF_8) : "";
-            Path file = rootDirectory.resolve(relativePath).normalize();
-            if (!file.startsWith(rootDirectory)) continue;
-            try { Files.deleteIfExists(file); }
-            catch (IOException ex) { log.warn("Could not remove image after product batch failure: {}", file, ex); }
+            java.net.URI uri = java.net.URI.create(imageUrl.trim());
+            if (!("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
+                    || uri.getHost() == null)
+                throw new BadRequestException(fieldName + " must be a valid cloud URL starting with http:// or https://!");
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException(fieldName + " must be a valid cloud URL!");
         }
     }
 
@@ -285,19 +199,6 @@ public class ProductService {
         System.out.println("product deleted!");
         return Map.of("SUCCESS","Product is successfully deleted.");
     }
-    // Bump the key namespace so cached pages from before product-specific image URLs are not reused.
-    @Cacheable(value = "allProducts", key = "'v2-' + #page + '-' + T(java.lang.Math).min(#size, 20)")
-    @Transactional
-    public Page<Product> getAllProduct(int page,int size){
-        if (page < 0 || size <= 0) {
-            throw new BadRequestException("Invalid pagination parameters!");
-        }
-        size=Math.min(size,20);
-        Pageable pageable=PageRequest.of(page,size, Sort.by("id").descending());
-        Page<Products> result=productRepo.findAll(pageable);
-        if(result.isEmpty()||result.getTotalPages()<=page) throw new BadRequestException("Page does not exist");
-        return result.map(this::toDto);
-    }
 
     @Caching(evict = {
             @CacheEvict(value = "product", allEntries = true),
@@ -336,22 +237,7 @@ public class ProductService {
         }
         return verify;
     }
-    @Transactional
-    @Cacheable(
-            value = "searchProducts",
-            key = "(#keyword == null ? '' : #keyword.trim().toLowerCase()) + '-' + #page + '-' + T(java.lang.Math).min(#size, 20)"
-    )
-    public Page<Product> search(String keyword, int page, int size){
-        if(keyword==null||keyword.isBlank()) throw new BadRequestException("Please search something!");
-        if (page < 0 || size <= 0) {
-            throw new BadRequestException("Invalid pagination parameters!");
-        }
-        keyword = keyword.trim();
-        size=Math.min(size,20);
-        Pageable pageable = PageRequest.of(page, size);
-        Page<Products> result = productRepo.searchByKeywordOrderByLowestVariantPrice(keyword, pageable);
-        return result.map(this::toDto);
-    }
+
 
     private Product toDto(Products p) {
         Product product = new Product();
@@ -442,6 +328,7 @@ public class ProductService {
             Colors color = new Colors();
             color.setColor(asRequiredString(colorData.get("color"), "color"));
             color.setImages(asRequiredString(colorData.get("images"), "images"));
+            validateImageUrl(color.getImages(), "images");
             Long sequence = asLong(colorData.get("colorOrderSequence"), "colorOrderSequence");
             if (sequence == null || sequence <= 0)
                 throw new BadRequestException("colorOrderSequence must be positive!");
@@ -510,6 +397,7 @@ public class ProductService {
             if (color == null)
                 throw new BadRequestException("Color " + colorId + " does not belong to product " + product.getId() + "!");
             color.setImages(asRequiredString(imageData.get("images"), "images"));
+            validateImageUrl(color.getImages(), "images");
         }
     }
 
@@ -576,19 +464,11 @@ public class ProductService {
             @CacheEvict(value = "onSale", allEntries = true)
     })
     public Map<String, String> updateImage(Long productId, Long colorId, String colorName,
-                                           String newColorName, MultipartFile file) {
+                                           String newColorName, String imageUrl) {
         if (productId == null || productId <= 0) throw new BadRequestException("ProductId must be positive!");
         if (colorId == null || colorId <= 0) throw new BadRequestException("ColorId must be positive!");
         if (colorName == null || colorName.isBlank()) throw new BadRequestException("Color name is required!");
-        if (file == null || file.isEmpty()) throw new BadRequestException("Image file is required!");
-        if (file.getSize() > 5 * 1024 * 1024) throw new BadRequestException("Image must be 5 MB or smaller!");
-
-        String extension = switch (file.getContentType() == null ? "" : file.getContentType()) {
-            case "image/jpeg" -> ".jpg";
-            case "image/png" -> ".png";
-            case "image/webp" -> ".webp";
-            default -> throw new BadRequestException("Only JPG, PNG, or WEBP images are supported!");
-        };
+        validateImageUrl(imageUrl, "Image URL");
 
         Products product = productRepo.findById(productId)
                 .orElseThrow(() -> new ResourceNotFound("Product not found with id: " + productId));
@@ -609,23 +489,21 @@ public class ProductService {
             if (nameAlreadyUsed) throw new BadRequestException("Color name already exists for this product!");
         }
 
-        String filename = UUID.randomUUID() + extension;
-        String productDirectoryName = safeProductDirectoryName(product.getName());
-        Path rootDirectory = Paths.get(folder).toAbsolutePath().normalize();
-        Path imageDirectory = rootDirectory.resolve(productDirectoryName).normalize();
-        if (!imageDirectory.startsWith(rootDirectory)) throw new BadRequestException("Invalid product name for image storage!");
-        try (var input = file.getInputStream()) {
-            Files.createDirectories(imageDirectory);
-            Files.copy(input, imageDirectory.resolve(filename));
-        } catch (IOException exception) {
-            throw new BadRequestException("Could not save image file!");
-        }
-
-        String imageUrl = "/products/images/" + UriUtils.encodePathSegment(productDirectoryName, java.nio.charset.StandardCharsets.UTF_8) + "/" + filename;
-        color.setImages(imageUrl);
+        String normalizedImageUrl = imageUrl.trim();
+        color.setImages(normalizedImageUrl);
         if (newColorName != null) color.setColor(newColorName.trim());
         productRepo.save(product);
         return Map.of("productId", String.valueOf(productId),
-                "colorId", String.valueOf(colorId), "colorName", color.getColor(), "imageUrl", imageUrl);
+                "colorId", String.valueOf(colorId), "colorName", color.getColor(), "imageUrl", normalizedImageUrl);
+    }
+    @Cacheable(value = "allProducts", key = "'v1-' + #search + '-' + #averageRating + '-' + #gender + '-' + #onSale + '-' + #color + '-' + #size + '-' + #minPrice + '-' + #maxPrice + '-' + #pageable.pageNumber + '-' + #pageable.pageSize + '-' + #pageable.sort")
+    @Transactional
+    public Page<Product> getAllProducts(String search, Double averageRating, String gender, Boolean onSale,
+                                        String color, String size,Double minPrice,Double maxPrice, Pageable pageable) {
+        Page<Products> all = productRepo.findAll(ProductSpecification.specification(search, averageRating, gender, onSale, color, size, minPrice, maxPrice),
+                pageable);
+        if (all.getTotalElements() > 0 && pageable.getPageNumber() >= all.getTotalPages())
+            throw new BadRequestException("Page does not exist!");
+        return all.map(this::toDto);
     }
 }

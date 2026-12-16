@@ -26,9 +26,8 @@ public class SecurityConfig {
     private JwtFilter jwtFilter;
     private String[] publicUrls=
             {
-                    "/products/search/**",
                     "/products/images/**",
-                    "/products/getAll",
+                    "/products/getAll/**",
                     "/products/get/**",
                     "/home/**",
                     "/auth/**",

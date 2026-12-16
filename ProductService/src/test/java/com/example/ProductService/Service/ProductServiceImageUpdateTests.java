@@ -7,17 +7,12 @@ import com.example.ProductService.Entities.Products;
 import com.example.ProductService.Entities.Sizes;
 import com.example.ProductService.ExceptionHandle.BadRequestException;
 import com.example.ProductService.Repository.ProductRepo;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.util.ReflectionTestUtils;
-
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -31,8 +26,7 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class ProductServiceImageUpdateTests {
-    @TempDir
-    private Path imageDirectory;
+    private static final String IMAGE_URL = "https://cdn.example.com/products/classic-shirt.jpg";
 
     @Mock
     private ProductRepo productRepo;
@@ -46,7 +40,6 @@ class ProductServiceImageUpdateTests {
 
     @BeforeEach
     void setUp() {
-        ReflectionTestUtils.setField(productService, "folder", imageDirectory.toString());
         product = new Products();
         product.setId(10L);
         product.setCategory("Shirts");
@@ -78,10 +71,10 @@ class ProductServiceImageUpdateTests {
     void updatesImageWithoutReplacingGeneratedVariantIds() {
         when(productRepo.save(any(Products.class))).thenAnswer(invocation -> invocation.getArgument(0));
         Product updated = productService.updateProduct(10L, Map.of(
-                "colorImages", List.of(Map.of("colorId", 21L, "images", "new-image.jpg"))
+                "colorImages", List.of(Map.of("colorId", 21L, "images", IMAGE_URL))
         ));
 
-        assertEquals("new-image.jpg", color.getImages());
+        assertEquals(IMAGE_URL, color.getImages());
         assertEquals(21L, updated.getColors().get(0).getColorId());
         assertEquals(31L, updated.getColors().get(0).getSizes().get(0).getSizeId());
         verify(productRepo).save(product);
@@ -90,7 +83,7 @@ class ProductServiceImageUpdateTests {
     @Test
     void rejectsColorIdThatDoesNotBelongToProduct() {
         assertThrows(BadRequestException.class, () -> productService.updateProduct(10L, Map.of(
-                "colorImages", List.of(Map.of("colorId", 999L, "images", "new-image.jpg"))
+                "colorImages", List.of(Map.of("colorId", 999L, "images", IMAGE_URL))
         )));
 
         assertEquals("old-image.jpg", color.getImages());
@@ -99,12 +92,12 @@ class ProductServiceImageUpdateTests {
     @Test
     void updatesColorNameAndImageWithoutReplacingGeneratedVariantIds() {
         when(productRepo.save(any(Products.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        MockMultipartFile image = new MockMultipartFile("file", "charcoal.png", "image/png", new byte[]{1, 2, 3});
-
-        Map<String, String> result = productService.updateImage(10L, 21L, "Black", "Charcoal", image);
+        Map<String, String> result = productService.updateImage(10L, 21L, "Black", "Charcoal", IMAGE_URL);
 
         assertEquals("Charcoal", color.getColor());
         assertEquals("Charcoal", result.get("colorName"));
+        assertEquals(IMAGE_URL, result.get("imageUrl"));
+        assertEquals(IMAGE_URL, color.getImages());
         assertEquals(21L, color.getId());
         assertEquals(31L, size.getId());
         verify(productRepo).save(product);
@@ -116,10 +109,8 @@ class ProductServiceImageUpdateTests {
         existingColor.setId(22L);
         existingColor.setColor("Charcoal");
         product.getColors().add(existingColor);
-        MockMultipartFile image = new MockMultipartFile("file", "charcoal.png", "image/png", new byte[]{1, 2, 3});
-
         assertThrows(BadRequestException.class,
-                () -> productService.updateImage(10L, 21L, "Black", "Charcoal", image));
+                () -> productService.updateImage(10L, 21L, "Black", "Charcoal", IMAGE_URL));
 
         assertEquals("Black", color.getColor());
     }

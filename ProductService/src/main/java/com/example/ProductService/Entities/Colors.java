@@ -11,7 +11,9 @@ import java.util.List;
 import java.util.Set;
 
 @Entity
-@Table(name="products_color")
+@Table(name = "products_color", indexes = {
+        @Index(name = "idx_products_color_product_id", columnList = "product_id")
+})
 @Data
 @NoArgsConstructor
 public class Colors implements Serializable {

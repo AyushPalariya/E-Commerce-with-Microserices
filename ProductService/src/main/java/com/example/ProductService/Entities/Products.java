@@ -15,7 +15,12 @@ import java.util.Set;
 @Data
 @NoArgsConstructor
 @Entity
-@Table(name="products")
+@Table(name = "products", indexes = {
+        @Index(name = "idx_products_category", columnList = "category"),
+        @Index(name = "idx_products_gender", columnList = "gender"),
+        @Index(name = "idx_products_on_sale", columnList = "on_sale"),
+        @Index(name = "idx_products_created", columnList = "created")
+})
 
 public class Products implements Serializable {
     @Id

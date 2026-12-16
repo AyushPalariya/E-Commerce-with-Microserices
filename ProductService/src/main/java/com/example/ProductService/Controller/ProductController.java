@@ -15,13 +15,14 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
@@ -34,14 +35,6 @@ public class ProductController{
     @Autowired
     private ProductService productService;
 
-
-    @Operation(summary = "Get Product by searching",description = "Take RequestParam with matching keywords, default page 0 and size 20")
-    @GetMapping("/search")
-    public ResponseEntity<Page<Product>> searchProduct(@RequestParam String keyword,@RequestParam(defaultValue = "0") int page,
-                                                       @RequestParam(defaultValue = "20") int size){
-        log.info("Search keyword is :{}",keyword);
-        return ResponseEntity.ok().body(productService.search(keyword,page,size));
-    }
     //admin
     @Operation(summary = "Add products from JSON",description = "Admin only; provide a JSON array. Each color must include an image URL.")
     @SecurityRequirement(name = "bearerAuth")
@@ -49,23 +42,23 @@ public class ProductController{
     public ResponseEntity<List<Product>> addProduct(@RequestBody List<Product> product){
         return ResponseEntity.status(HttpStatus.CREATED).body(productService.addProduct(product));
     }
-    @Operation(summary = "Add multiple products with uploaded images", description = "Upload a products JSON array and map each image to a product index and color name")
-    @SecurityRequirement(name = "bearerAuth")
-    @PostMapping(value = "/add", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<List<Product>> addProductsWithImages(
-            @RequestPart("products") List<Product> products,
-            @RequestParam("productIndexes") List<Integer> productIndexes,
-            @RequestParam("colorNames") List<String> colorNames,
-            @RequestPart("images") List<MultipartFile> images) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(productService.addProductsWithImages(products, productIndexes, colorNames, images));
-    }
-    @Operation(summary = "Get all Products",description = "Products list")
+    @Operation(summary = "Get all Products ",description = "You can also use filtering here")
     @GetMapping("/getAll")
-    public ResponseEntity<Page<Product>> getAll(@RequestParam(defaultValue = "0") int page,
-                                                @RequestParam(defaultValue = "20") int size){
-        return ResponseEntity.status(HttpStatus.OK).body(productService.getAllProduct(page,size));
+    public ResponseEntity<Page<Product>> getAll
+            (@RequestParam(required = false) String search,
+                    @RequestParam(required = false) Double averageRating,
+                    @RequestParam(required = false) String gender,
+                    @RequestParam(required = false) Boolean onSale,
+                    @RequestParam(required = false) String color,
+                    @RequestParam(required = false) String product_size,
+                    @RequestParam(required = false) Double minPrice,
+                    @RequestParam(required = false) Double maxPrice,
+                    @ParameterObject @PageableDefault(size = 20, sort = "id", direction = Sort.Direction.DESC) Pageable pageable){
+        return ResponseEntity.status(HttpStatus.OK).
+                body(productService.getAllProducts(search,averageRating,gender,onSale,color,product_size,minPrice,maxPrice,pageable));
     }
+
+
     @Operation(summary = "Get Product by id",description = "Give id as a PathVariable")
     @GetMapping("/get/{id}")
     public ResponseEntity<Product> getProduct(@PathVariable Long id){
@@ -109,16 +102,17 @@ public class ProductController{
         return new ResponseEntity<>(productService.updateProduct(id,mp),HttpStatus.OK);
     }
     //admin
-    @Operation(summary = "Upload or replace a product color image and optionally rename the color")
+    @Operation(summary = "Set a product color image using its cloud URL and optionally rename the color")
     @SecurityRequirement(name = "bearerAuth")
-    @PatchMapping(value = "/update/image/{productId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PatchMapping(value = "/update/image/{productId}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String,String>> updateImage(
             @PathVariable Long productId,
             @RequestParam Long colorId,
             @RequestParam String colorName,
             @RequestParam(required = false) String newColorName,
-            @RequestPart("file") MultipartFile file) {
-        return ResponseEntity.ok(productService.updateImage(productId, colorId, colorName, newColorName, file));
+            @RequestBody Map<String, String> request) {
+        return ResponseEntity.ok(productService.updateImage(productId, colorId, colorName, newColorName,
+                request == null ? null : request.get("imageUrl")));
     }
     //admin
     @Operation(summary = "Delete all Products",description = "Give accessToken of admin in Authorization")

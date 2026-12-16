@@ -6,7 +6,9 @@ import lombok.Data;
 import java.io.Serializable;
 @Data
 @Entity
-@Table(name = "products_size")
+@Table(name = "products_size", indexes = {
+        @Index(name = "idx_products_size_color_id", columnList = "color_id")
+})
 public class Sizes implements Serializable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
