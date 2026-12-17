@@ -14,7 +14,6 @@ import org.hibernate.annotations.Parameter;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.web.PageableDefault;
@@ -53,9 +52,10 @@ public class ProductController{
                     @RequestParam(required = false) String product_size,
                     @RequestParam(required = false) Double minPrice,
                     @RequestParam(required = false) Double maxPrice,
-                    @ParameterObject @PageableDefault(size = 20, sort = "id", direction = Sort.Direction.DESC) Pageable pageable){
+                    @RequestParam(required = false) String sortBy,
+                    @ParameterObject @PageableDefault(size = 20) Pageable pageable){
         return ResponseEntity.status(HttpStatus.OK).
-                body(productService.getAllProducts(search,averageRating,gender,onSale,color,product_size,minPrice,maxPrice,pageable));
+                body(productService.getAllProducts(search,averageRating,gender,onSale,color,product_size,minPrice,maxPrice,sortBy,pageable));
     }
 
 

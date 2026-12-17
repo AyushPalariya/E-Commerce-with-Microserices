@@ -496,11 +496,11 @@ public class ProductService {
         return Map.of("productId", String.valueOf(productId),
                 "colorId", String.valueOf(colorId), "colorName", color.getColor(), "imageUrl", normalizedImageUrl);
     }
-    @Cacheable(value = "allProducts", key = "'v1-' + #search + '-' + #averageRating + '-' + #gender + '-' + #onSale + '-' + #color + '-' + #size + '-' + #minPrice + '-' + #maxPrice + '-' + #pageable.pageNumber + '-' + #pageable.pageSize + '-' + #pageable.sort")
+    @Cacheable(value = "allProducts", key = "'v2-' + #search + '-' + #averageRating + '-' + #gender + '-' + #onSale + '-' + #color + '-' + #size + '-' + #minPrice + '-' + #maxPrice + '-' + #sortBy + '-' + #pageable.pageNumber + '-' + #pageable.pageSize + '-' + #pageable.sort")
     @Transactional
     public Page<Product> getAllProducts(String search, Double averageRating, String gender, Boolean onSale,
-                                        String color, String size,Double minPrice,Double maxPrice, Pageable pageable) {
-        Page<Products> all = productRepo.findAll(ProductSpecification.specification(search, averageRating, gender, onSale, color, size, minPrice, maxPrice),
+                                        String color, String size,Double minPrice,Double maxPrice,String sortBy, Pageable pageable) {
+        Page<Products> all = productRepo.findAll(ProductSpecification.specification(search, averageRating, gender, onSale, color, size, minPrice, maxPrice,sortBy),
                 pageable);
         if (all.getTotalElements() > 0 && pageable.getPageNumber() >= all.getTotalPages())
             throw new BadRequestException("Page does not exist!");
