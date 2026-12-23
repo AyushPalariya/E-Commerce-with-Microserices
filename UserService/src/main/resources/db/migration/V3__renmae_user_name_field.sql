@@ -1,0 +1,1 @@
+alter table user_profile rename column user_name to name;
