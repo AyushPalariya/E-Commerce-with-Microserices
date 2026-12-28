@@ -45,6 +45,7 @@ razorpay:
 kafka:
   topic:
     order: orderPlace
+    payment-compensation: payment-compensation
 
 management:
   endpoints:

@@ -25,6 +25,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -285,8 +286,46 @@ public class InventoryService {
     @Transactional
     @CacheEvict(value = {"allInventoryV2", "inventoryV2"}, allEntries = true)
     public void release(Long orderId) {
-        List<ReservationEntity> reservations = activeReservations(orderId, Status.RELEASED);
+        if (orderId == null || orderId <= 0) throw new BadRequestExceptionClass("orderId must be positive!");
+        // Compensation calls are retried when a service response is lost. Releasing an
+        // order with no active reservation is therefore an idempotent no-op.
+        List<ReservationEntity> reservations = reservationRepo.findByOrderIdAndStatus(orderId, Status.RESERVED);
         if (!reservations.isEmpty()) releaseReservations(orderId, reservations, false);
+    }
+
+    @Transactional
+    @CacheEvict(value = {"allInventoryV2", "inventoryV2"}, allEntries = true)
+    public void compensateReservation(Long orderId) {
+        if (orderId == null || orderId <= 0) throw new BadRequestExceptionClass("orderId must be positive!");
+        List<ReservationEntity> reserved = reservationRepo.findByOrderIdAndStatus(orderId, Status.RESERVED);
+        if (!reserved.isEmpty()) releaseReservations(orderId, reserved, false);
+
+        List<ReservationEntity> confirmed = reservationRepo.findByOrderIdAndStatus(orderId, Status.CONFIRM);
+        if (confirmed.isEmpty()) return;
+        Map<Long, InventoryEntity> inventories = loadReservedInventories(orderId, confirmed);
+        for (ReservationEntity reservation : confirmed) {
+            Sizes size = findSize(inventories.get(reservation.getProductId()), reservation.getColor(), reservation.getSize());
+            long sold = valueOrZero(size.getSoldQuantity());
+            if (sold < reservation.getQuantities())
+                throw new BadRequestExceptionClass("Sold stock is inconsistent for productId: " + reservation.getProductId());
+            size.setSoldQuantity(sold - reservation.getQuantities());
+            size.setAvailableQuantity(available(size) + reservation.getQuantities());
+            reservation.setStatus(Status.RELEASED);
+        }
+        inventoryRepo.saveAll(inventories.values());
+        reservationRepo.saveAll(confirmed);
+    }
+
+    @KafkaListener(topics = "${kafka.topic.inventory-compensation:inventory-compensation}",
+            groupId = "inventory-compensation-group")
+    @Transactional
+    @CacheEvict(value = {"allInventoryV2", "inventoryV2"}, allEntries = true)
+    public void onInventoryCompensation(com.example.InventoryService.Dto.InventoryReleaseCompensation event) {
+        if (event == null || event.orderId() == null) {
+            log.error("Ignoring invalid inventory compensation event: {}", event);
+            return;
+        }
+        compensateReservation(event.orderId());
     }
 
     @Transactional

@@ -13,6 +13,21 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVER:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: true
+    consumer:
+      group-id: order-payment-compensation-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.type.mapping: com.example.PaymentService.Dto.PaymentFailureCompensation:com.example.OrderService.Dto.PaymentFailureCompensation
+        spring.json.trusted.packages: com.example.OrderService.Dto
 
 
 eureka:
@@ -26,6 +41,11 @@ eureka:
 
 server:
   port: ${ORDER_SERVICE_PORT:8085}
+
+kafka:
+  topic:
+    payment-compensation: payment-compensation
+    inventory-compensation: inventory-compensation
 
 management:
   endpoints:

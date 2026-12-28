@@ -22,6 +22,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,10 +47,15 @@ public class OrderService {
     private ProductClient productClient;
     @Autowired
     private InventoryClient inventoryClient;
+    @Autowired
+    private KafkaTemplate<String, Object> kafkaTemplate;
+    @Value("${kafka.topic.payment-compensation:payment-compensation}")
+    private String paymentCompensationTopic;
+    @Value("${kafka.topic.inventory-compensation:inventory-compensation}")
+    private String inventoryCompensationTopic;
 
     @Caching(evict ={ @CacheEvict(value = "userOrder",allEntries = true),
                      @CacheEvict(value = "allOrders",allEntries = true)   })
-    @Transactional
     public OrderPlace orderPlace(OrderPlace orderPlace,String email,Long userid){
         validateOrder(orderPlace, email, userid);
         List<Long> product_ids=orderPlace.getItems().stream().map(ItemDto::getProduct_id).distinct().toList();
@@ -122,12 +129,14 @@ public class OrderService {
         }
         catch (FeignException.BadRequest|FeignException.Conflict e){
             log.info("Order status is :{}",Status.INVENTORY_FAILED);
-            orderRepo.updateStatus(save.getId(),Status.INVENTORY_FAILED);
+            compensateInventoryReservation(save.getId(), Status.INVENTORY_FAILED, "INVENTORY_RESERVATION_FAILED");
             throw new BadRequestException(
                     "Inventory reservation failed: " + e.getMessage()
             );
         }
         catch (Exception e) {
+            // The reservation request may have reached InventoryService even if its response was lost.
+            compensateInventoryReservation(save.getId(), Status.INVENTORY_FAILED, "INVENTORY_RESERVATION_UNCONFIRMED");
             throw new RuntimeException(
                     "Unable to confirm inventory reservation. " +
                             "Order requires reconciliation."
@@ -142,6 +151,64 @@ public class OrderService {
                 save.getTotalAmount(), String.valueOf(save.getStatus()), save.getDatetime(), itemDto);
 
         return orderPlace1;
+    }
+
+    private void compensateInventoryReservation(Long orderId, Status status, String reason) {
+        try {
+            publishInventoryCompensation(orderId, reason);
+        } catch (Exception compensationFailure) {
+            log.error("Inventory compensation failed for order {}; reconciliation is required", orderId,
+                    compensationFailure);
+        } finally {
+            orderRepo.updateStatus(orderId, status);
+            orderRepo.findById(orderId).ifPresent(order -> {
+                order.setCancellationReason(reason);
+                orderRepo.save(order);
+            });
+        }
+    }
+
+    private void publishInventoryCompensation(Long orderId, String reason) {
+        try {
+            kafkaTemplate.send(inventoryCompensationTopic, String.valueOf(orderId),
+                    new InventoryReleaseCompensation(orderId, reason)).get();
+        } catch (Exception exception) {
+            throw new IllegalStateException("Could not publish inventory compensation for order " + orderId,
+                    exception);
+        }
+    }
+
+    @KafkaListener(topics = "${kafka.topic.payment-compensation:payment-compensation}",
+            groupId = "order-payment-compensation-group")
+    @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = "userOrder", allEntries = true),
+            @CacheEvict(value = "allOrders", allEntries = true)
+    })
+    public void onPaymentFailure(PaymentFailureCompensation event) {
+        if (event == null || event.orderId() == null) {
+            log.error("Ignoring invalid payment compensation event: {}", event);
+            return;
+        }
+        compensateFailedPayment(event.orderId(), event.reason());
+    }
+
+    @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = "userOrder", allEntries = true),
+            @CacheEvict(value = "allOrders", allEntries = true)
+    })
+    public void compensateFailedPayment(Long orderId, String reason) {
+        OrderEntity order = orderRepo.findById(orderId)
+                .orElseThrow(() -> new BadRequestException("orderId " + orderId + " not found!"));
+        if (order.getStatus() == Status.PAYMENT_FAILED || order.getStatus() == Status.CANCELLED) return;
+        if (order.getStatus() != Status.PAYMENT_PENDING && order.getStatus() != Status.PAID) {
+            throw new BadRequestException("Order is not eligible for payment compensation!");
+        }
+        publishInventoryCompensation(orderId, reason);
+        order.setStatus(Status.PAYMENT_FAILED);
+        order.setCancellationReason(reason);
+        orderRepo.save(order);
     }
     @Cacheable(value = "allOrders", key = "#page + '-' + T(java.lang.Math).min(#size, 20)")
     @Transactional(readOnly = true)
@@ -309,14 +376,7 @@ public class OrderService {
             @CacheEvict(value = "allOrders", allEntries = true)
     })
     public void paymentFailed(Long orderId) {
-        OrderEntity order = orderRepo.findById(orderId).orElseThrow(() -> new BadRequestException("orderId " + orderId + " not found!"));
-        if (order.getStatus() == Status.PAYMENT_FAILED || order.getStatus() == Status.CANCELLED) return;
-        if (order.getStatus() != Status.PAYMENT_PENDING && order.getStatus() != Status.CANCELLED) {
-            throw new BadRequestException("Order is not awaiting payment!");
-        }
-        inventoryClient.clearPaymentStarted(orderId);
-        orderRepo.updateStatus(orderId, Status.PAYMENT_PENDING);
-        order.setStatus(Status.PAYMENT_PENDING);
+        compensateFailedPayment(orderId, "PAYMENT_FAILED");
     }
 
     @Transactional

@@ -13,6 +13,16 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVER:localhost:9092}
+    consumer:
+      group-id: inventory-compensation-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.type.mapping: com.example.OrderService.Dto.InventoryReleaseCompensation:com.example.InventoryService.Dto.InventoryReleaseCompensation
+        spring.json.trusted.packages: com.example.InventoryService.Dto
 
 
 server:
@@ -20,6 +30,10 @@ server:
 
 inventory:
   reservation-expiration-check-ms: ${RESERVATION_EXPIRATION:30000}
+
+kafka:
+  topic:
+    inventory-compensation: inventory-compensation
 
 eureka:
   client:

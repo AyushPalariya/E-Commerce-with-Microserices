@@ -221,12 +221,15 @@ services:
       EUREKA_URL: http://eureka:8081/eureka/
       ORDER_DB_URL: jdbc:mysql://mysql:3306/ZecOrderDB
       REDIS_HOST: redis
+      KAFKA_BOOTSTRAP_SERVER: kafka:9092
     ports:
       - "${ORDER_SERVICE_PORT:-8085}:8085"
     depends_on:
       mysql-init:
         condition: service_completed_successfully
       redis:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
       config-server:
         condition: service_healthy
@@ -270,12 +273,15 @@ services:
       EUREKA_URL: http://eureka:8081/eureka/
       INVENTORY_DB_UR: jdbc:mysql://mysql:3306/ZecInventoryDB
       REDIS_HOST: redis
+      KAFKA_BOOTSTRAP_SERVER: kafka:9092
     ports:
       - "${INVENTORY_SERVICE_PORT:-8087}:8087"
     depends_on:
       mysql-init:
         condition: service_completed_successfully
       redis:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
       config-server:
         condition: service_healthy

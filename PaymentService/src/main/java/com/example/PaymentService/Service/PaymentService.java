@@ -41,9 +41,11 @@ import java.util.UUID;
 @Slf4j
 public class PaymentService {
     @Autowired
-    private KafkaTemplate<String, OrderPaymentEmail> template;
+    private KafkaTemplate<String, Object> template;
     @Value("${kafka.topic.order}")
     private String topic;
+    @Value("${kafka.topic.payment-compensation:payment-compensation}")
+    private String paymentCompensationTopic;
     @Autowired
     private CacheService cacheService;
     @Autowired
@@ -216,6 +218,7 @@ public class PaymentService {
         if(raz_status.equals("failed")){
             if (result.getStatus() == Status.SUCCESS) return;
             update = paymentRepo.setStatusAndPaymentId(Status.FAILED,LocalDateTime.now(), raz_paymentId,raz_orderId);
+            publishPaymentFailureCompensation(result.getOrderId(), "PAYMENT_FAILED");
         }
         else if(raz_status.equals("captured") || "payment.captured".equals(payload.getEvent())
                 || "order.paid".equals(payload.getEvent())){
@@ -308,5 +311,18 @@ public class PaymentService {
         });
         if (payment.getStatus() == Status.REFUNDED || payment.getStatus() == Status.REFUND_PENDING)
             log.warn("Captured payment {} could not be matched to available inventory and was refunded", paymentId);
+        publishPaymentFailureCompensation(orderId, "PAYMENT_REFUNDED_AFTER_ORDER_COMMIT_FAILURE");
+    }
+
+    private void publishPaymentFailureCompensation(Long orderId, String reason) {
+        try {
+            template.send(paymentCompensationTopic, String.valueOf(orderId),
+                    new PaymentFailureCompensation(orderId, reason)).get();
+        } catch (Exception publishFailure) {
+            log.error("Could not publish payment compensation for order {}; payment reconciliation will retry",
+                    orderId, publishFailure);
+            throw new IllegalStateException("Could not publish payment compensation for order " + orderId,
+                    publishFailure);
+        }
     }
 }
