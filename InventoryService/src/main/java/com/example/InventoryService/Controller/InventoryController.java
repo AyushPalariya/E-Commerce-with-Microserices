@@ -16,11 +16,19 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/inventory")
+@Validated
 @Tag(name = "Inventory APIs",description = "RestApis for managing Inventory")
 public class InventoryController {
     @Autowired
@@ -82,7 +90,7 @@ public class InventoryController {
             )
     })
     @PostMapping("/add")
-    public ResponseEntity<List<Inventory>> add(@RequestBody List<Inventory> inventory){
+    public ResponseEntity<List<Inventory>> add(@NotEmpty @RequestBody List<@NotNull @Valid Inventory> inventory){
         return ResponseEntity.status(HttpStatus.CREATED).body(inventoryService.add(inventory));
     }
 
@@ -107,7 +115,7 @@ public class InventoryController {
     })
     @SecurityRequirement(name = "bearerAuth")
     @DeleteMapping("/internal/delete")
-    public ResponseEntity<Void> delete(@RequestBody List<Long> ids){
+    public ResponseEntity<Void> delete(@NotEmpty @RequestBody List<@NotNull @Positive Long> ids){
         inventoryService.delete(ids);
         return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
     }
@@ -128,35 +136,36 @@ public class InventoryController {
     @Operation(summary = "Order Service call this api internally when placing the Order")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/reserved/{orderId}")
-    public ResponseEntity<Void> reservedFromOrder(@PathVariable Long orderId, @RequestBody List<InventoryItem> items){
+    public ResponseEntity<Void> reservedFromOrder(@PathVariable @Positive Long orderId,
+                                                   @NotEmpty @RequestBody List<@NotNull @Valid InventoryItem> items){
         inventoryService.reserved(orderId,items);
         return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
     }
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "no use of this api")
     @PostMapping("/released/{orderId}")
-    public ResponseEntity<Void> releaseReservation(@PathVariable Long orderId){
+    public ResponseEntity<Void> releaseReservation(@PathVariable @Positive Long orderId){
         inventoryService.release(orderId);
         return ResponseEntity.noContent().build();
     }
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Order Service call this Api internally after payment received successfully")
     @PostMapping("/confirm/{orderId}")
-    public ResponseEntity<Void> confirmReservation(@PathVariable Long orderId){
+    public ResponseEntity<Void> confirmReservation(@PathVariable @Positive Long orderId){
         inventoryService.confirm(orderId);
         return ResponseEntity.noContent().build();
     }
     @Operation(summary = "Payment Service call this api internally")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/payment-started/{orderId}")
-    public ResponseEntity<Void> paymentStarted(@PathVariable Long orderId){
+    public ResponseEntity<Void> paymentStarted(@PathVariable @Positive Long orderId){
         inventoryService.markPaymentStarted(orderId);
         return ResponseEntity.noContent().build();
     }
     @Operation(summary = "Order Service and Payment Service call this api internally when payment failed")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/payment-aborted/{orderId}")
-    public ResponseEntity<Void> paymentAborted(@PathVariable Long orderId){
+    public ResponseEntity<Void> paymentAborted(@PathVariable @Positive Long orderId){
         inventoryService.clearPaymentStarted(orderId);
         return ResponseEntity.noContent().build();
     }
@@ -165,8 +174,8 @@ public class InventoryController {
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/stocks")
     public ResponseEntity<Page<Inventory>> getAllStock(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Positive int size) {
         return ResponseEntity.ok(inventoryService.getAllStock(page, size));
     }
     //admin
@@ -183,7 +192,8 @@ public class InventoryController {
     })
     @SecurityRequirement(name = "bearerAuth")
     @PatchMapping("/update")
-    public ResponseEntity<List<Inventory>> update(@RequestBody List<InventoryItem> inventoryItems){
+    public ResponseEntity<List<Inventory>> update(
+            @NotEmpty @RequestBody List<@NotNull @Valid InventoryItem> inventoryItems){
         return new ResponseEntity<>(inventoryService.updateInventory(inventoryItems),HttpStatus.OK);
     }
     //admin
@@ -191,9 +201,9 @@ public class InventoryController {
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/stock-name")
     public ResponseEntity<Page<Inventory>> getStock(
-            @RequestParam String name,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam @NotBlank String name,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Positive int size) {
         return new ResponseEntity<>(inventoryService.getStock(name, page, size), HttpStatus.OK);
     }
     //admin
@@ -201,8 +211,8 @@ public class InventoryController {
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/reserved")
     public ResponseEntity<Page<ReservationEntity>> getReservedRecords(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Positive int size) {
         return ResponseEntity.ok(inventoryService.getReservedRecords(page, size));
     }
     //admin
@@ -210,8 +220,8 @@ public class InventoryController {
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/released")
     public ResponseEntity<Page<ReservationEntity>> getReleasedRecords(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Positive int size) {
         return ResponseEntity.ok(inventoryService.getReleasedRecords(page, size));
     }
     //admin
@@ -219,8 +229,8 @@ public class InventoryController {
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/confirmed")
     public ResponseEntity<Page<ReservationEntity>> getConfirmedRecords(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Positive int size) {
         return ResponseEntity.ok(inventoryService.getConfirmedRecords(page, size));
     }
     @DeleteMapping("/deleteCache")

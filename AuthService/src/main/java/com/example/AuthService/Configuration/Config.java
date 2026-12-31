@@ -48,7 +48,7 @@ public class Config {
     public CacheManager cacheManager(RedisConnectionFactory redisConnectionFactory){
         RedisCacheConfiguration config =
                 RedisCacheConfiguration.defaultCacheConfig()
-                        .entryTtl(Duration.ofMinutes(200))
+                        .entryTtl(Duration.ofMinutes(500))
                         .disableCachingNullValues();
 
         return RedisCacheManager.builder(redisConnectionFactory)

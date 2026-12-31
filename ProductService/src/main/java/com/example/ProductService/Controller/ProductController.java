@@ -2,6 +2,7 @@ package com.example.ProductService.Controller;
 
 import com.example.ProductService.Dto.Product;
 import com.example.ProductService.Dto.VerifyProduct;
+import com.example.ProductService.Dto.ImageUpdateRequest;
 import com.example.ProductService.Entities.Products;
 import com.example.ProductService.Service.ProductService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,12 +23,21 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Pattern;
 
 import java.util.List;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/products")
+@Validated
 @Tag(name = "Products APIs",description = "RestApis for managing Products")
 @Slf4j
 public class ProductController{
@@ -38,20 +48,20 @@ public class ProductController{
     @Operation(summary = "Add products from JSON",description = "Admin only; provide a JSON array. Each color must include an image URL.")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping(value = "/add", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<List<Product>> addProduct(@RequestBody List<Product> product){
+    public ResponseEntity<List<Product>> addProduct(@NotEmpty @RequestBody List<@NotNull @Valid Product> product){
         return ResponseEntity.status(HttpStatus.CREATED).body(productService.addProduct(product));
     }
     @Operation(summary = "Get all Products ",description = "You can also use filtering here")
     @GetMapping("/getAll")
     public ResponseEntity<Page<Product>> getAll
             (@RequestParam(required = false) String search,
-                    @RequestParam(required = false) Double averageRating,
-                    @RequestParam(required = false) String gender,
+                    @RequestParam(required = false) @DecimalMin("0.0") Double averageRating,
+                    @RequestParam(required = false) @Pattern(regexp = "(?i)^(MALE|FEMALE|UNISEX|BOYS|GIRLS)$") String gender,
                     @RequestParam(required = false) Boolean onSale,
                     @RequestParam(required = false) String color,
                     @RequestParam(required = false) String product_size,
-                    @RequestParam(required = false) Double minPrice,
-                    @RequestParam(required = false) Double maxPrice,
+                    @RequestParam(required = false) @DecimalMin("0.0") Double minPrice,
+                    @RequestParam(required = false) @DecimalMin("0.0") Double maxPrice,
                     @RequestParam(required = false) String sortBy,
                     @ParameterObject @PageableDefault(size = 20) Pageable pageable){
         return ResponseEntity.status(HttpStatus.OK).
@@ -61,7 +71,7 @@ public class ProductController{
 
     @Operation(summary = "Get Product by id",description = "Give id as a PathVariable")
     @GetMapping("/get/{id}")
-    public ResponseEntity<Product> getProduct(@PathVariable Long id){
+    public ResponseEntity<Product> getProduct(@PathVariable @Positive Long id){
         return ResponseEntity.status(HttpStatus.OK).body(productService.getProduct(id));
     }
     //admin
@@ -98,7 +108,8 @@ public class ProductController{
     )
     @SecurityRequirement(name = "bearerAuth")
     @PatchMapping("/update/{id}")
-    public ResponseEntity<Product> updateProduct(@PathVariable Long id, @RequestBody Map<String,Object> mp){
+    public ResponseEntity<Product> updateProduct(@PathVariable @Positive Long id,
+                                                  @NotEmpty @RequestBody Map<String,Object> mp){
         return new ResponseEntity<>(productService.updateProduct(id,mp),HttpStatus.OK);
     }
     //admin
@@ -106,13 +117,13 @@ public class ProductController{
     @SecurityRequirement(name = "bearerAuth")
     @PatchMapping(value = "/update/image/{productId}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String,String>> updateImage(
-            @PathVariable Long productId,
-            @RequestParam Long colorId,
-            @RequestParam String colorName,
-            @RequestParam(required = false) String newColorName,
-            @RequestBody Map<String, String> request) {
+            @PathVariable @Positive Long productId,
+            @RequestParam @Positive Long colorId,
+            @RequestParam @NotBlank String colorName,
+            @RequestParam(required = false) @NotBlank String newColorName,
+            @Valid @RequestBody ImageUpdateRequest request) {
         return ResponseEntity.ok(productService.updateImage(productId, colorId, colorName, newColorName,
-                request == null ? null : request.get("imageUrl")));
+                request.imageUrl()));
     }
     //admin
     @Operation(summary = "Delete all Products",description = "Give accessToken of admin in Authorization")
@@ -126,7 +137,7 @@ public class ProductController{
     @Operation(summary = "Delete Products",description = "Give ids as a list and give accessToken of admin in Authorization")
     @SecurityRequirement(name = "bearerAuth")
     @DeleteMapping("/delete")
-    public ResponseEntity<Map<String ,String>> delete(@RequestBody List<Long> id){
+    public ResponseEntity<Map<String ,String>> delete(@NotEmpty @RequestBody List<@NotNull @Positive Long> id){
         return new ResponseEntity<>(productService.deleteProduct(id),HttpStatus.OK);
     }
     //admin
@@ -140,13 +151,14 @@ public class ProductController{
     @Operation(summary = "Order Service call this Api internally")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/bulk")
-    public ResponseEntity<List<Product>> getProductwithIds(@RequestBody List<Long> ids){
+    public ResponseEntity<List<Product>> getProductwithIds(@NotEmpty @RequestBody List<@NotNull @Positive Long> ids){
         return ResponseEntity.ok().body(productService.getAllProductsById(ids));
     }
     @Operation(summary = "Inventory Service call internally this api")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/verify")
-    public ResponseEntity<List<VerifyProduct>> verifyFromInventory(@RequestBody List<VerifyProduct> products){
+    public ResponseEntity<List<VerifyProduct>> verifyFromInventory(
+            @NotEmpty @RequestBody List<@NotNull @Valid VerifyProduct> products){
         return new ResponseEntity<>(productService.verify(products),HttpStatus.OK);
     }
 }

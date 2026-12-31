@@ -1,11 +1,24 @@
 package com.example.UserService.DTO;
 
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 
 public class ProfileRequest{
+    @NotNull(message = "Id is required")
+    @Positive(message = "Id must be positive")
     private Long id;
+    @NotBlank(message = "Name is required")
     private String name;
+    @NotBlank(message = "Email is required")
+    @Email(message = "Email must be valid")
     private String email;
+    @NotBlank(message = "Phone number is required")
     private String phone_no;
+
+    public ProfileRequest() {
+    }
 
     public ProfileRequest(Long id, String name, String email, String phone_no) {
         this.id=id;

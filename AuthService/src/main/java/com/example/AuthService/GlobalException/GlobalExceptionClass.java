@@ -11,10 +11,34 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import jakarta.validation.ConstraintViolationException;
 import java.time.LocalDateTime;
 
 @RestControllerAdvice
 public class GlobalExceptionClass {
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException ex, HttpServletRequest request){
+        String message = ex.getBindingResult().getFieldErrors().stream()
+                .map(error -> error.getDefaultMessage())
+                .findFirst()
+                .orElse("Request validation failed");
+        ApiError error = new ApiError(LocalDateTime.now(), HttpStatus.BAD_REQUEST,
+                "Invalid Input", message, request.getRequestURI());
+        return ResponseEntity.badRequest().body(error);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ApiError> handleConstraintViolation(ConstraintViolationException ex, HttpServletRequest request){
+        String message = ex.getConstraintViolations().stream()
+                .map(violation -> violation.getMessage())
+                .findFirst()
+                .orElse("Request validation failed");
+        ApiError error = new ApiError(LocalDateTime.now(), HttpStatus.BAD_REQUEST,
+                "Invalid Input", message, request.getRequestURI());
+        return ResponseEntity.badRequest().body(error);
+    }
+
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ApiError> handleBadCredential(BadCredentialsException ex, HttpServletRequest request){
         ApiError error=new ApiError(LocalDateTime.now(), HttpStatus.UNAUTHORIZED,"Bad Credentials", ex.getMessage(), request.getRequestURI());

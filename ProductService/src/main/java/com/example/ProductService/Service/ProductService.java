@@ -58,36 +58,16 @@ public class ProductService {
             @CacheEvict(value = "onSale",allEntries = true)
     })
     public List<Product> addProduct(List<Product> products) {
-        if (products == null || products.isEmpty())
-            throw new BadRequestException("At least one product is required!");
         List<Products> entities = new ArrayList<>(products.size());
         for (int productIndex = 0; productIndex < products.size(); productIndex++) {
             Product product = products.get(productIndex);
-            if (product == null) throw new BadRequestException("Product at index " + productIndex + " is required!");
             String label = product.getName() == null ? "Product at index " + productIndex : "Product '" + product.getName() + "'";
-            if (product.getName() == null || product.getName().isBlank()) throw new BadRequestException(label + ": name is required!");
-            if (product.getCategory() == null || product.getCategory().isBlank()) throw new BadRequestException(label + ": category is required!");
-            if (product.getDescription() == null || product.getDescription().isBlank()) throw new BadRequestException(label + ": description is required!");
-            if (product.getColors() == null || product.getColors().isEmpty()) throw new BadRequestException(label + ": at least one color is required!");
             for (int colorIndex = 0; colorIndex < product.getColors().size(); colorIndex++) {
                 ColorDto color = product.getColors().get(colorIndex);
                 String colorLabel = label + ", color at index " + colorIndex;
-                if (color == null) throw new BadRequestException(colorLabel + " is required!");
-                if (color.getColor() == null || color.getColor().isBlank()) throw new BadRequestException(colorLabel + ": color name is required!");
-                if (color.getColorOrderSequence() == null || color.getColorOrderSequence() <= 0) throw new BadRequestException(colorLabel + ": sequence must be positive!");
                 validateImageUrl(color.getImages(), colorLabel + ": image URL");
-                if (color.getSizes() == null || color.getSizes().isEmpty()) throw new BadRequestException(colorLabel + ": at least one size is required!");
-                for (SizeDto size : color.getSizes()) {
-                    if (size == null || size.getSize() == null || size.getSize().isBlank() || size.getAmount() == null
-                            || !Double.isFinite(size.getAmount()) || size.getAmount() <= 0)
-                        throw new BadRequestException(colorLabel + ": every size needs a name and positive amount!");
-                }
             }
             if (product.getGender() != null) product.setGender(asGender(product.getGender()).name());
-            if (product.getDiscountPercentage() != null && (product.getDiscountPercentage() < 0 || product.getDiscountPercentage() > 100))
-                throw new BadRequestException(label + ": discount percentage must be between 0 and 100!");
-            if (product.getAvgRating() != null && (!Double.isFinite(product.getAvgRating()) || product.getAvgRating() < 0))
-                throw new BadRequestException(label + ": average rating must be non-negative!");
             entities.add(toEntity(product));
         }
         return productRepo.saveAll(entities).stream().map(this::toDto).toList();
@@ -108,7 +88,6 @@ public class ProductService {
     @Cacheable(value = "product",key="#id")
     @Transactional
     public Product getProduct(Long id){
-        if (id == null || id <= 0) throw new BadRequestException("Product id must be positive!");
         Products p= productRepo.findById(id).orElseThrow(()->new ResourceNotFound("Product not found with id: "+id));
         return toDto(p);
     }
@@ -126,8 +105,6 @@ public class ProductService {
     })
     @Transactional
     public Product updateProduct(Long id, Map<String,Object> mp){
-        if (id == null || id <= 0) throw new BadRequestException("Product id must be positive!");
-        if (mp == null || mp.isEmpty()) throw new BadRequestException("Product fields are required!");
         Products p= productRepo.findById(id).orElseThrow(()->new ResourceNotFound("Product not found with id: "+id));
         for (Map.Entry<String, Object> entry : mp.entrySet()) {
             String key = entry.getKey();
@@ -176,12 +153,6 @@ public class ProductService {
     })
     @Transactional
     public Map<String,String> deleteProduct(List<Long> ids){
-        if (ids == null || ids.isEmpty()) {
-            throw new BadRequestException("Product IDs cannot be empty!");
-        }
-        if (ids.stream().anyMatch(id -> id == null || id <= 0)) {
-            throw new BadRequestException("Product IDs must be positive!");
-        }
         List<Long> uniqueIds = ids.stream()
                 .distinct()
                 .toList();
@@ -223,10 +194,6 @@ public class ProductService {
     }
     @Transactional
     public List<VerifyProduct> verify(List<VerifyProduct> products) {
-        if (products == null || products.isEmpty()) throw new BadRequestException("At least one product is required!");
-        if (products.stream().anyMatch(product -> product == null || product.getId() == null || product.getId() <= 0
-                || product.getName() == null || product.getName().isBlank()))
-            throw new BadRequestException("Each product must have a valid id and name!");
         List<Long> ids=products.stream().map(VerifyProduct::getId).toList();
         List<VerifyProduct> verify=productRepo.findVerifyProducts(ids);
         Map<Long,String> mp=verify.stream().collect(Collectors.toMap(VerifyProduct::getId,VerifyProduct::getName));
@@ -465,9 +432,6 @@ public class ProductService {
     })
     public Map<String, String> updateImage(Long productId, Long colorId, String colorName,
                                            String newColorName, String imageUrl) {
-        if (productId == null || productId <= 0) throw new BadRequestException("ProductId must be positive!");
-        if (colorId == null || colorId <= 0) throw new BadRequestException("ColorId must be positive!");
-        if (colorName == null || colorName.isBlank()) throw new BadRequestException("Color name is required!");
         validateImageUrl(imageUrl, "Image URL");
 
         Products product = productRepo.findById(productId)

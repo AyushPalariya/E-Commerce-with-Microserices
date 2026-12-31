@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.time.LocalDateTime;
@@ -31,12 +32,14 @@ public interface OrderRepo extends JpaRepository<OrderEntity,Long > {
     List<OrderEntity> findUnpaidOrdersExpired(@Param("statuses") List<Status> statuses,
                                              @Param("expiredBefore") LocalDateTime expiredBefore);
     @Modifying
+    @Transactional
     @Query("""
         Update OrderEntity o Set o.status =:status where o.id=:id
 """)
     void updateStatus(@Param("id") Long id,@Param("status") Status status);
 
     @Modifying
+    @Transactional
     @Query("Update OrderEntity o Set o.status = :newStatus where o.id = :id and o.status in :currentStatuses")
     int updateStatusIfCurrent(@Param("id") Long id, @Param("currentStatuses") List<Status> currentStatuses,
                               @Param("newStatus") Status newStatus);

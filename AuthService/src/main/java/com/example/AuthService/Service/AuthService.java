@@ -61,15 +61,6 @@ public class AuthService {
 
     @Transactional
     public UserRegistration register(UserRegistration userRegistration) {
-        if (userRegistration == null) throw new BadRequestExceptionClass("Registration details are required!");
-        if (userRegistration.getEmail() == null || userRegistration.getEmail().isBlank())
-            throw new BadRequestExceptionClass("Please enter mail id!");
-        if (userRegistration.getName() == null || userRegistration.getName().isBlank())
-            throw new BadRequestExceptionClass("Please enter name!");
-        if (userRegistration.getPhone_no() == null || userRegistration.getPhone_no().isBlank())
-            throw new BadRequestExceptionClass("Please enter phone_no!");
-        if (userRegistration.getPassword() == null || userRegistration.getPassword().isBlank())
-            throw new BadRequestExceptionClass("Please enter password!");
         if (authRepo.existsByEmail(userRegistration.getEmail())) throw new ConflictException("Email already exist.");
         AuthUserEntity u = new AuthUserEntity();
         u.setEmail(userRegistration.getEmail());
@@ -110,11 +101,6 @@ public class AuthService {
     }
 
     public LoginResponse login(UserLoginRequest userLogin, HttpServletResponse response) {
-        if (userLogin == null) throw new BadRequestExceptionClass("Login details are required!");
-        if (userLogin.getEmail() == null || userLogin.getEmail().isBlank())
-            throw new BadRequestExceptionClass("Please enter mail id!");
-        if (userLogin.getPassword() == null || userLogin.getPassword().isBlank())
-            throw new BadRequestExceptionClass("Please enter password!");
         Authentication auth = authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(userLogin.getEmail(), userLogin.getPassword()));
         System.out.println("authentication successful");
         UserDetails details = (UserDetails) auth.getPrincipal();
@@ -191,7 +177,6 @@ public class AuthService {
 
     @Transactional
     public String delete(String email, HttpServletResponse res) {
-        if (email == null || email.isBlank()) throw new BadRequestExceptionClass("Email is required!");
         if (!authRepo.existsByEmail(email)) throw new NotFoundClass("User not found for email: " + email);
         authRepo.deleteByEmail(email);
         cacheService.removeJti(email);
@@ -201,11 +186,7 @@ public class AuthService {
         cookieService.clearHeader(res);
         return "User deleted form authService with email_id:" + email;
     }
-    public Map<String, String> sendOtp(Map<String, String> mp){
-        //"email":".."
-        if (mp == null) throw new BadRequestExceptionClass("mp not be null!");
-        String email = mp.get("email");
-        if (email == null || email.isBlank()) throw new BadRequestExceptionClass("Email is required!");
+    public Map<String, String> sendOtp(String email){
         OtpVerify v=new OtpVerify();
         v.setEmail(email);
         String otp= cacheService.generateOtp(email);
@@ -221,11 +202,7 @@ public class AuthService {
     }
 
     @Transactional
-    public Map<String, String> forgot(Map<String, String> mp) {
-        //"email":"..."
-        if (mp == null) throw new BadRequestExceptionClass("mp not be null!");
-        String email = mp.get("email");
-        if (email == null || email.isBlank()) throw new BadRequestExceptionClass("Email is required!");
+    public Map<String, String> forgot(String email) {
         AuthUserEntity authUserEntity = authRepo.findByEmail(email).orElseThrow(() -> new NotFoundClass("email not found!"));
         ForgotPassword forget = new ForgotPassword();
         forget.setEmail(email);
@@ -244,15 +221,7 @@ public class AuthService {
 
     @Transactional
     public Map<String, String> resetPassword(PasswordResetRequest request) {
-        if (request == null) throw new BadRequestExceptionClass("Password reset details are required!");
         String email = request.getEmail();
-        if (email == null || email.isBlank()) throw new BadRequestExceptionClass("Email invalid!");
-        if (request.getNewPassword() == null || request.getNewPassword().isBlank())
-            throw new BadRequestExceptionClass("Password required!");
-        if (request.getConfirmPassword() == null || request.getConfirmPassword().isBlank())
-            throw new BadRequestExceptionClass("Confirm password required!");
-        if (!request.getNewPassword().equals(request.getConfirmPassword()))
-            throw new BadRequestExceptionClass("Password does not match the confirmation password!");
         if (!authRepo.existsByEmail(email)) throw new NotFoundClass("User not found for email: " + email);
         cacheService.removeJti(email);
         cacheService.removeUser(email);
@@ -262,19 +231,7 @@ public class AuthService {
     }
 
     public Map<String, String> validateOtp(OtpToken otpToken) {
-        if (otpToken == null) throw new BadRequestExceptionClass("OTP details are required!");
-        if (otpToken.getEmail() == null || otpToken.getEmail().isBlank())
-            throw new BadRequestExceptionClass("Email is required!");
-        if (otpToken.getOtp() == null || otpToken.getOtp().isBlank())
-            throw new BadRequestExceptionClass("OTP is required!");
-        if (otpToken.getDatetime() == null || otpToken.getDatetime().isBlank())
-            throw new BadRequestExceptionClass("OTP expiration time is required!");
-        LocalDateTime afterTime;
-        try {
-            afterTime = LocalDateTime.parse(otpToken.getDatetime());
-        } catch (java.time.format.DateTimeParseException e) {
-            throw new BadRequestExceptionClass("OTP expiration time is invalid!");
-        }
+        LocalDateTime afterTime = otpToken.getDatetime();
         if(LocalDateTime.now().isAfter(afterTime)) {
             cacheService.removeOtp(otpToken.getEmail());
             throw new AuthenticationExceptionClass("Otp expired!");

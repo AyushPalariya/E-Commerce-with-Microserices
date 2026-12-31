@@ -18,14 +18,16 @@ import com.razorpay.Order;
 import com.razorpay.RazorpayClient;
 import com.razorpay.RazorpayException;
 import feign.FeignException;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validator;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.stereotype.Service;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.nio.charset.StandardCharsets;
@@ -33,6 +35,7 @@ import java.security.MessageDigest;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 import java.util.Locale;
 import java.util.UUID;
@@ -42,6 +45,8 @@ import java.util.UUID;
 public class PaymentService {
     @Autowired
     private KafkaTemplate<String, Object> template;
+    @Autowired
+    private Validator validator;
     @Value("${kafka.topic.order}")
     private String topic;
     @Value("${kafka.topic.payment-compensation:payment-compensation}")
@@ -65,67 +70,75 @@ public class PaymentService {
 
     @Transactional
     public PaymentResponseDto create(Long orderId, Long userId, String email) throws RazorpayException {
-        validate(orderId,userId,email);
-
-        Optional<PaymentEntity> byOrderId = paymentRepo.findByOrderId(orderId);
-        if(byOrderId.isPresent()){
-            PaymentEntity pp=byOrderId.get();
-            log.info("payment retry for orderId {}",pp.getOrderId());
-            if(pp.getStatus()==Status.SUCCESS) throw new RazorpayExceptionClass("Payment already done for this order!");
-            inventoryClient.markPaymentStarted(orderId);
-            return new PaymentResponseDto(pp.getRaz_order_id(), pp.getAmount()*100, keyId);
+        OrderPlace paymentOrder = cacheService.putOrderPlace(orderId, new UserDetailsDto(email.trim(), userId));
+        if (paymentOrder == null || paymentOrder.getTotalAmount() == null
+                || !Double.isFinite(paymentOrder.getTotalAmount()) || paymentOrder.getTotalAmount() <= 0) {
+            throw new BadRequestExceptionClass("Order was not found, is not payable, or has an invalid amount");
         }
 
-        UserDetailsDto userDetails=new UserDetailsDto(email,userId);
-        //cache to get orderPlace
-        OrderPlace paymentOrder = cacheService.putOrderPlace(orderId, userDetails);
-        if (paymentOrder == null) throw new BadRequestExceptionClass("Order was not found or is not payable!");
-        inventoryClient.markPaymentStarted(orderId);
+        Optional<PaymentEntity> existing = paymentRepo.findByOrderId(orderId);
+        if (existing.isPresent()) {
+            PaymentEntity payment = existing.get();
+            if (payment.getStatus() == Status.SUCCESS)
+                throw new RazorpayExceptionClass("Payment already done for this order!");
+            if (payment.getStatus() != Status.PENDING)
+                throw new BadRequestExceptionClass("Payment for this order is no longer pending");
+            inventoryClient.markPaymentStarted(orderId);
+            return new PaymentResponseDto(payment.getRaz_order_id(), payment.getAmount() * 100, keyId);
+        }
+
+        long amountInPaise = Math.round(paymentOrder.getTotalAmount() * 100);
+        if (amountInPaise <= 0) throw new BadRequestExceptionClass("Order amount is too small to charge");
+        boolean paymentStarted = false;
         try {
-            JSONObject order=new JSONObject();
-            order.put("amount",paymentOrder.getTotalAmount()*100);
-            order.put("currency","INR");
-            order.put("receipt","txn_"+ UUID.randomUUID());
+            inventoryClient.markPaymentStarted(orderId);
+            paymentStarted = true;
+            JSONObject order = new JSONObject();
+            order.put("amount", amountInPaise);
+            order.put("currency", "INR");
+            order.put("receipt", "txn_" + UUID.randomUUID());
             Order orderDetails = razorpayClient.orders.create(order);
-            String raz_order_id=orderDetails.get("id");
-            log.info("razorpayOrderId:{}",raz_order_id);
-            log.info("amount:{}",(Integer)orderDetails.get("amount"));
-            log.info("currency:{}",(String)orderDetails.get("currency"));
-            PaymentEntity p=new PaymentEntity(orderId,raz_order_id,paymentOrder.getTotalAmount(), Status.PENDING,email,userId);
-            p.setExpiresAt(paymentOrder.getDatetime().plusMinutes(15));
-            PaymentEntity save = paymentRepo.save(p);
-            log.info("new payment for orderId:{}",save.getOrderId());
-            return new PaymentResponseDto(raz_order_id, save.getAmount()*100, keyId);
+            String razorpayOrderId = orderDetails.get("id");
+            if (razorpayOrderId == null || razorpayOrderId.isBlank())
+                throw new RazorpayExceptionClass("Razorpay did not return an order id");
+
+            PaymentEntity payment = new PaymentEntity(orderId, razorpayOrderId,
+                    amountInPaise / 100.0, Status.PENDING, email.trim(), userId);
+            payment.setExpiresAt(LocalDateTime.now().plusMinutes(10));
+            PaymentEntity saved = paymentRepo.save(payment);
+            log.info("Created pending payment for orderId {} with Razorpay order {}", orderId, razorpayOrderId);
+            return new PaymentResponseDto(razorpayOrderId, (double) amountInPaise, keyId);
         } catch (RazorpayException | RuntimeException exception) {
-            try {
-                inventoryClient.clearPaymentStarted(orderId);
-            } catch (Exception clearException) {
-                exception.addSuppressed(clearException);
-                log.error("Unable to clear payment-started marker for orderId {}", orderId, clearException);
+            if (paymentStarted) {
+                try {
+                    inventoryClient.clearPaymentStarted(orderId);
+                } catch (Exception clearException) {
+                    exception.addSuppressed(clearException);
+                    log.error("Unable to clear payment-started marker for orderId {}", orderId, clearException);
+                }
             }
             throw exception;
         }
-    }
-
-    private void validate(Long orderId, Long userId, String email) {
-        if(orderId==null||orderId<=0) throw new BadRequestExceptionClass("orderId must be greater than zero!");
-        if(userId==null||userId<=0) throw new BadRequestExceptionClass("userId must be greater than zero!");
-        if(email==null||email.isBlank()) throw new BadRequestExceptionClass("email is required!");
     }
 
     @Transactional
     @Scheduled(fixedDelayString = "${payment.expiration-check-ms:30000}")
     public void expirePendingPayments() {
         List<PaymentEntity> expired = paymentRepo.findByStatusAndExpiresAtLessThanEqual(Status.PENDING, LocalDateTime.now());
-        expired.forEach(payment -> {
-            payment.setStatus(Status.EXPIRED);
-            payment.setUpdatedAt(LocalDateTime.now());
-        });
-        paymentRepo.saveAll(expired);
+        for (PaymentEntity payment : expired) {
+            try {
+                // Publish before changing state so a broker failure leaves the payment retryable.
+                publishPaymentFailureCompensation(payment.getOrderId(), "PAYMENT_TIMEOUT");
+                payment.setStatus(Status.EXPIRED);
+                payment.setUpdatedAt(LocalDateTime.now());
+                paymentRepo.save(payment);
+            } catch (Exception exception) {
+                log.error("Could not expire payment for order {}; it will be retried", payment.getOrderId(), exception);
+            }
+        }
     }
 
     @Transactional
-    @Scheduled(fixedDelayString = "${payment.reconciliation-check-ms:60000}")
     public void reconcileUnresolvedPayments() {
         List<PaymentEntity> unresolved = paymentRepo.findByStatusIn(
                 List.of(Status.PENDING, Status.FAILED, Status.EXPIRED, Status.REFUND_REQUIRED));
@@ -256,6 +269,14 @@ public class PaymentService {
             log.info("List of items:{}",list);
             OrderPaymentEmail emailSend=new OrderPaymentEmail(raz_orderId,raz_paymentId,cacheOrder);
             try {
+                Set<ConstraintViolation<OrderPaymentEmail>> violations = validator.validate(emailSend);
+                if (!violations.isEmpty()) {
+                    throw new IllegalArgumentException(violations.stream()
+                            .map(ConstraintViolation::getMessage)
+                            .distinct()
+                            .toList()
+                            .toString());
+                }
                 template.send(topic, raz_orderId,emailSend);
                 System.out.println("email send of orderPlace to "+emailSend.getOrder().getUserEmail());
             }

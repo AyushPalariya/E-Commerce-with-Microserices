@@ -2,7 +2,6 @@ package com.example.UserService.Service;
 
 import com.example.UserService.DTO.ProfileRequest;
 import com.example.UserService.Entities.UserProfile;
-import com.example.UserService.GlobalExcep.BadRequestException;
 import com.example.UserService.GlobalExcep.ConflictException;
 import com.example.UserService.GlobalExcep.NotFoundException;
 import com.example.UserService.Repository.FeignClientInterface;
@@ -38,12 +37,6 @@ public class UserService {
 
     @Transactional
     public String  createProfile(ProfileRequest profile) {
-        if (profile == null) throw new BadRequestException("Profile details are required!");
-        if(profile.getId()==null) throw new BadRequestException("Id is required!");
-        if(profile.getId() <= 0) throw new BadRequestException("Id must be positive!");
-        if(profile.getName()==null||profile.getName().isBlank()) throw new BadRequestException("Name is required!");
-        if(profile.getEmail()==null||profile.getEmail().isBlank()) throw new BadRequestException("email is required!");
-        if(profile.getPhone_no()==null||profile.getPhone_no().isBlank()) throw new BadRequestException("phone_no is required!");
         if(userRepo.existsById(profile.getId())) throw new ConflictException("Profile already exists for user id: " + profile.getId());
         if(userRepo.existsByEmail(profile.getEmail())) throw new ConflictException("Profile already exists for email: " + profile.getEmail());
         UserProfile userProfile=new UserProfile(profile.getId(), profile.getName(),profile.getEmail(),profile.getPhone_no());
@@ -68,21 +61,17 @@ public class UserService {
 
     @Cacheable(value = "profile",key="#email")
     public UserProfile getProfileByEmail(String email) {
-        if (email == null || email.isBlank()) throw new BadRequestException("Email is required!");
         return userRepo.findByEmail(email)
                 .orElseThrow(() -> new NotFoundException("User profile not found for email: " + email));
     }
 
     public Page<UserProfile> getAllUserProfile(int page, int size){
-        if (page < 0 || size <= 0) throw new BadRequestException("Invalid pagination parameters!");
         size = Math.min(size, 20);
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
         return userRepo.findAll(pageable);
     }
 
     public Page<UserProfile> searchUserProfiles(String keyword, int page, int size) {
-        if (keyword == null || keyword.isBlank()) throw new BadRequestException("Search keyword is required!");
-        if (page < 0 || size <= 0) throw new BadRequestException("Invalid pagination parameters!");
         size = Math.min(size, 20);
         String search = keyword.trim();
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
@@ -92,7 +81,6 @@ public class UserService {
     @Transactional
     @CacheEvict(value = "profile",key="#email")
     public ResponseEntity<String> deleteUser(String email){
-        if (email == null || email.isBlank()) throw new BadRequestException("Email is required!");
         if(!userRepo.existsByEmail(email)) throw new NotFoundException("User profile not found for email: " + email);
         ResponseEntity<String> s=webClientMethod(email);
         System.out.println(s);

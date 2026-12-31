@@ -8,6 +8,7 @@ import com.example.OrderService.Exception.BadRequestException;
 
 import com.example.OrderService.Repository.InventoryClient;
 import com.example.OrderService.Repository.OrderRepo;
+import com.example.OrderService.Repository.PaymentClient;
 import com.example.OrderService.Repository.ProductClient;
 import feign.FeignException;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +22,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
@@ -48,6 +48,8 @@ public class OrderService {
     @Autowired
     private InventoryClient inventoryClient;
     @Autowired
+    private PaymentClient paymentClient;
+    @Autowired
     private KafkaTemplate<String, Object> kafkaTemplate;
     @Value("${kafka.topic.payment-compensation:payment-compensation}")
     private String paymentCompensationTopic;
@@ -57,7 +59,10 @@ public class OrderService {
     @Caching(evict ={ @CacheEvict(value = "userOrder",allEntries = true),
                      @CacheEvict(value = "allOrders",allEntries = true)   })
     public OrderPlace orderPlace(OrderPlace orderPlace,String email,Long userid){
-        validateOrder(orderPlace, email, userid);
+        orderPlace.getItems().forEach(item -> {
+            item.setColor(item.getColor().trim());
+            item.setSize(item.getSize().trim());
+        });
         List<Long> product_ids=orderPlace.getItems().stream().map(ItemDto::getProduct_id).distinct().toList();
         List<ProductDto> products= productClient.getProducts(product_ids).getBody();
 
@@ -147,8 +152,19 @@ public class OrderService {
         log.info("Order status is :{}",Status.PAYMENT_PENDING);
 
 
+        PaymentResponseDto paymentResponse;
+        try {
+            paymentResponse = paymentClient.initiatePayment(save.getId(), userid, email).getBody();
+            if (paymentResponse == null) throw new IllegalStateException("Payment service returned an empty response");
+        } catch (Exception paymentFailure) {
+            log.error("Payment initiation could not be confirmed for order {}", save.getId(), paymentFailure);
+            throw new IllegalStateException(
+                    "Order was placed, but payment initiation could not be confirmed. Retry payment initiation for order "
+                            + save.getId(), paymentFailure);
+        }
+
         OrderPlace orderPlace1 = new OrderPlace(save.getId(), save.getUserId(), save.getUserEmail(), orderPlace.getName(),
-                save.getTotalAmount(), String.valueOf(save.getStatus()), save.getDatetime(), itemDto);
+                save.getTotalAmount(), String.valueOf(save.getStatus()), save.getDatetime(), itemDto, paymentResponse);
 
         return orderPlace1;
     }
@@ -206,14 +222,14 @@ public class OrderService {
             throw new BadRequestException("Order is not eligible for payment compensation!");
         }
         publishInventoryCompensation(orderId, reason);
-        order.setStatus(Status.PAYMENT_FAILED);
+        boolean timedOut = "PAYMENT_TIMEOUT".equals(reason);
+        order.setStatus(timedOut ? Status.CANCELLED : Status.PAYMENT_FAILED);
         order.setCancellationReason(reason);
         orderRepo.save(order);
     }
     @Cacheable(value = "allOrders", key = "#page + '-' + T(java.lang.Math).min(#size, 20)")
     @Transactional(readOnly = true)
     public Page<OrderPlace> getAllOrder(int page, int size) {
-        if (page < 0 || size <= 0) throw new BadRequestException("Invalid pagination parameters!");
         size = Math.min(size, 20);
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
         return orderRepo.findAll(pageable).map(order -> convertInDto(List.of(order)).get(0));
@@ -221,8 +237,6 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public Page<OrderPlace> searchOrders(String keyword, int page, int size) {
-        if (keyword == null || keyword.isBlank()) throw new BadRequestException("Search keyword is required!");
-        if (page < 0 || size <= 0) throw new BadRequestException("Invalid pagination parameters!");
         String search = keyword.trim();
         size = Math.min(size, 20);
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
@@ -233,35 +247,10 @@ public class OrderService {
     @Cacheable(value = "userOrder", key = "#userId + '-' + #page + '-' + T(java.lang.Math).min(#size, 20)")
     @Transactional(readOnly = true)
     public Page<OrderPlace> getOrderByUserId(Long userId, int page, int size) {
-        if (userId == null || userId <= 0) throw new BadRequestException("User id must be positive!");
-        if (page < 0 || size <= 0) throw new BadRequestException("Invalid pagination parameters!");
         size = Math.min(size, 20);
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
         return orderRepo.findByUserId(userId, pageable)
                 .map(order -> convertInDto(List.of(order)).get(0));
-    }
-
-    private void validateOrder(OrderPlace orderPlace, String email, Long userId) {
-        if (orderPlace == null) throw new BadRequestException("Order details are required!");
-        if (email == null || email.isBlank()) throw new BadRequestException("Authenticated user email is required!");
-        if (userId == null || userId <= 0) throw new BadRequestException("Authenticated user id must be positive!");
-        if (orderPlace.getName() == null || orderPlace.getName().isBlank())
-            throw new BadRequestException("Customer name is required!");
-        if (orderPlace.getItems() == null || orderPlace.getItems().isEmpty())
-            throw new BadRequestException("An order must contain at least one item!");
-        for (ItemDto item : orderPlace.getItems()) {
-            if (item == null) throw new BadRequestException("Order item details are required!");
-            if (item.getProduct_id() == null || item.getProduct_id() <= 0)
-                throw new BadRequestException("Each order item must have a positive product id!");
-            if (item.getQuantities() == null || item.getQuantities() <= 0)
-                throw new BadRequestException("Each order item quantity must be positive!");
-            if (item.getColor() == null || item.getColor().isBlank())
-                throw new BadRequestException("Each order item must include a color!");
-            if (item.getSize() == null || item.getSize().isBlank())
-                throw new BadRequestException("Each order item must include a size!");
-            item.setColor(item.getColor().trim());
-            item.setSize(item.getSize().trim());
-        }
     }
 
     private ProductSizeDto findSelectedSize(ProductDto product, String selectedColor, String selectedSize) {
@@ -310,7 +299,7 @@ public class OrderService {
             OrderPlace p=new OrderPlace(entity.getId(), entity.getUserId(), entity.getUserEmail(),
                     entity.getUserName(), entity.getTotalAmount(),String.valueOf(entity.getStatus()),entity.getDatetime(),
                     items.stream().map(i->new ItemDto(i.getId(),i.getProduct_id(),i.getProduct_name(),
-                            i.getQuantities(),i.getSubAmount(),i.getPerAmount(),i.getColor(),i.getSize())).toList());
+                            i.getQuantities(),i.getSubAmount(),i.getPerAmount(),i.getColor(),i.getSize())).toList(), null);
             place.add(p);
         }
         return place;
@@ -356,12 +345,7 @@ public class OrderService {
     public void paymentSucceeded(Long orderId) {
         OrderEntity order = orderRepo.findById(orderId).orElseThrow(() -> new BadRequestException("orderId " + orderId + " not found!"));
         if (order.getStatus() == Status.PAID) return;
-        if (order.getStatus() == Status.CANCELLED && "PAYMENT_TIMEOUT".equals(order.getCancellationReason())) {
-            List<InventoryItem> items = order.getItems().stream()
-                    .map(item -> new InventoryItem(item.getProduct_id(), item.getQuantities(), item.getSize(), item.getColor()))
-                    .toList();
-            inventoryClient.reserved(orderId, items);
-        } else if (order.getStatus() != Status.PAYMENT_PENDING && order.getStatus() != Status.PAYMENT_FAILED) {
+        if (order.getStatus() != Status.PAYMENT_PENDING && order.getStatus() != Status.PAYMENT_FAILED) {
             throw new BadRequestException("Order is not awaiting payment!");
         }
         inventoryClient.confirm(orderId);
@@ -384,7 +368,6 @@ public class OrderService {
             @CacheEvict(value = "userOrder", allEntries = true),
             @CacheEvict(value = "allOrders", allEntries = true)
     })
-    @Scheduled(fixedDelayString = "${order.payment-expiration-check-ms:30000}")
     public void cancelExpiredUnpaidOrders() {
         LocalDateTime expiredBefore = LocalDateTime.now().minus(Duration.ofMinutes(15));
         List<OrderEntity> expiredOrders = orderRepo.findUnpaidOrdersExpired(

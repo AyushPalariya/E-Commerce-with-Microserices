@@ -12,16 +12,21 @@ import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.validation.annotation.Validated;
 
 import java.util.Map;
 
 @RestController
 @RequestMapping("/auth")
+@Validated
 @RequiredArgsConstructor
 @Tag(name = "Auth APIs",description = "RestApis for managing Auth")
 public class AuthController {
@@ -64,8 +69,8 @@ public class AuthController {
             )
     })
     @PostMapping("/send-otp")
-    public ResponseEntity<Map<String,String>> sendOtp(@RequestBody Map<String,String> mp){
-        return ResponseEntity.status(HttpStatus.OK).body(authService.sendOtp(mp));
+    public ResponseEntity<Map<String,String>> sendOtp(@Valid @RequestBody EmailRequest request){
+        return ResponseEntity.status(HttpStatus.OK).body(authService.sendOtp(request.getEmail()));
     }
 
 
@@ -88,19 +93,19 @@ public class AuthController {
                     )
             ))
     @PostMapping("/user/register")
-    public ResponseEntity<UserRegistration> registration(@RequestBody UserRegistration userRegistration){
+    public ResponseEntity<UserRegistration> registration(@Valid @RequestBody UserRegistration userRegistration){
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(userRegistration));
     }
 
     @Operation(summary = "Login Request for user")
     @PostMapping("/user/login")
-    public ResponseEntity<LoginResponse> userLogin(@RequestBody UserLoginRequest userLogin,HttpServletResponse response,HttpServletRequest request){
+    public ResponseEntity<LoginResponse> userLogin(@Valid @RequestBody UserLoginRequest userLogin,HttpServletResponse response,HttpServletRequest request){
         return ResponseEntity.status(HttpStatus.OK).body(authService.login(userLogin,response));
     }
 
     @Operation(summary = "Login Request for admin")
     @PostMapping("/admin/login")
-    public ResponseEntity<LoginResponse> adminLogin(@RequestBody UserLoginRequest userLogin,HttpServletResponse response,HttpServletRequest request){
+    public ResponseEntity<LoginResponse> adminLogin(@Valid @RequestBody UserLoginRequest userLogin,HttpServletResponse response,HttpServletRequest request){
         return ResponseEntity.status(HttpStatus.OK).body(authService.login(userLogin,response));
     }
 
@@ -121,7 +126,7 @@ public class AuthController {
     @Operation(summary = "User Service call this api internally")
     @SecurityRequirement(name = "bearerAuth")
     @DeleteMapping("/delete/{email}")
-    public ResponseEntity<String> delete(@PathVariable("email") String email, HttpServletResponse res){
+    public ResponseEntity<String> delete(@PathVariable("email") @NotBlank @Email String email, HttpServletResponse res){
         return ResponseEntity.status(HttpStatus.OK).body(authService.delete(email,res));
     }
     @Operation(summary = "ForgotPassword ",description = "Give email as a json",
@@ -161,8 +166,8 @@ public class AuthController {
             )
     })
     @PostMapping("/forgotPassword")
-    public ResponseEntity<Map<String,String>> forgotPassword(@RequestBody Map<String,String> mp){
-        return ResponseEntity.status(HttpStatus.OK).body(authService.forgot(mp));
+    public ResponseEntity<Map<String,String>> forgotPassword(@Valid @RequestBody EmailRequest request){
+        return ResponseEntity.status(HttpStatus.OK).body(authService.forgot(request.getEmail()));
     }
 
     @Operation(summary = "ValidateOtp",description = "Give datetime that comes from forgotPassword api")
@@ -187,7 +192,7 @@ public class AuthController {
             )
     })
     @PostMapping("/valid-otp")
-    public ResponseEntity<Map<String,String>> passwordResetOrVerifyOtp(@RequestBody OtpToken otpToken){
+    public ResponseEntity<Map<String,String>> passwordResetOrVerifyOtp(@Valid @RequestBody OtpToken otpToken){
         return ResponseEntity.status(HttpStatus.OK).body(authService.validateOtp(otpToken));
     }
 
@@ -213,7 +218,7 @@ public class AuthController {
             )
     })
     @PatchMapping("/password-reset")
-    public ResponseEntity<Map<String,String>> passwordReset(@RequestBody PasswordResetRequest resetRequest){
+    public ResponseEntity<Map<String,String>> passwordReset(@Valid @RequestBody PasswordResetRequest resetRequest){
         return ResponseEntity.status(HttpStatus.OK).body(authService.resetPassword(resetRequest));
     }
 

@@ -9,12 +9,18 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@Validated
 @RequestMapping("/payment")
 @Slf4j
 @Tag(name = "Payment APIs",description = "RestApis for managing Payment")
@@ -26,7 +32,10 @@ public class PaymentController {
     @Operation(summary = "Initial payment Api after orderPlace",description = "Give OrderId as a PathVariable and accessToken of User or Admin")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/initiate/{orderId}")
-    public ResponseEntity<PaymentResponseDto> create(@PathVariable Long orderId, @RequestHeader("X-Authenticated-User-Id") Long userId,@RequestHeader("X-Authenticated-Email") String email) throws RazorpayException {
+    public ResponseEntity<PaymentResponseDto> create(
+            @PathVariable @NotNull @Positive Long orderId,
+            @RequestHeader("X-Authenticated-User-Id") @NotNull @Positive Long userId,
+            @RequestHeader("X-Authenticated-Email") @NotBlank @Email String email) throws RazorpayException {
         return ResponseEntity.ok().body(paymentService.create(orderId,userId,email));
     }
 

@@ -79,7 +79,7 @@ public class EmailService {
                     .append("   Size: ").append(item.getSize()).append("\n")
                     .append("   Quantity: ").append(item.getQuantities()).append("\n")
                     .append("   Price per item: ₹").append(item.getPerAmount()).append("\n")
-                    .append("   Line total: ₹").append(item.getSubAmount()).append("\n\n");
+                    .append("   Total price: ₹").append(item.getSubAmount()).append("\n\n");
         }
         orderDetails.append("Total Amount: ")
                 .append(orderPlace.getOrder().getTotalAmount())

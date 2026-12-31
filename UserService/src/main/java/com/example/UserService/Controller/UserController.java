@@ -14,12 +14,20 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Positive;
 
 import java.util.List;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/user")
+@Validated
 @Tag(name = "User APIs",description = "APIs for managing user")
 public class UserController {
     @Autowired
@@ -27,7 +35,7 @@ public class UserController {
     @Operation(summary = "Auth service internally call this api")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/profile")
-    public ResponseEntity<String> createProfile(@RequestBody ProfileRequest profile){
+    public ResponseEntity<String> createProfile(@Valid @RequestBody ProfileRequest profile){
         System.out.println(profile);
         return ResponseEntity.ok(userService.createProfile(profile));
     }
@@ -53,38 +61,40 @@ public class UserController {
             ))
     @SecurityRequirement(name = "bearerAuth")
     @PatchMapping("/update")
-    public ResponseEntity<UserProfile> updateProfile(@RequestHeader("X-Authenticated-Email") String email,@RequestBody Map<String,Object> fieldProfile){
+    public ResponseEntity<UserProfile> updateProfile(
+            @RequestHeader("X-Authenticated-Email") @NotBlank @Email String email,
+            @NotEmpty @RequestBody Map<String,Object> fieldProfile){
         return new ResponseEntity<>(userService.updateProfile(email,fieldProfile), HttpStatus.OK);
     }
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Get all Profile of users",description = "Required Access token of Admin")
     @GetMapping("/getAllProfile")
     public ResponseEntity<Page<UserProfile>> getAll(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Positive int size) {
         return ResponseEntity.ok(userService.getAllUserProfile(page, size));
     }
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Search user profiles by name or email", description = "Requires an admin access token")
     @GetMapping("/search")
     public ResponseEntity<Page<UserProfile>> searchUsers(
-            @RequestParam String keyword,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam @NotBlank String keyword,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Positive int size) {
         return ResponseEntity.ok(userService.searchUserProfiles(keyword, page, size));
     }
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Get user profile",description = "Required Access token of User or Admin")
     @GetMapping("/me")
     public ResponseEntity<UserProfile> getMyProfile(
-            @RequestHeader("X-Authenticated-Email") String email) {
+            @RequestHeader("X-Authenticated-Email") @NotBlank @Email String email) {
         return ResponseEntity.ok(userService.getProfileByEmail(email));
     }
 
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Delete user Profile",description = "Required Access token of User or Admin")
     @DeleteMapping("/delete")
-    public ResponseEntity<Void> deleteProfile(@RequestHeader("X-Authenticated-Email") String email){
+    public ResponseEntity<Void> deleteProfile(@RequestHeader("X-Authenticated-Email") @NotBlank @Email String email){
         ResponseEntity<String> auth = userService.deleteUser(email);
         return ResponseEntity.noContent().headers(headers -> headers.addAll(auth.getHeaders())).build();
         //or

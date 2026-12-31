@@ -40,9 +40,6 @@ public class HomeService {
             key = "#page + '-' + T(java.lang.Math).min(#size, 12)"
     )
     public Page<Product> newProducts(int page, int size) {
-        if (page < 0 || size <= 0) {
-            throw new BadRequestException("Invalid pagination parameters!");
-        }
         size=Math.min(size,12);
         Pageable pageable=PageRequest.of(page,size);
         Page<Products> result=productRepo.findAllByOrderByCreatedDesc(pageable);
@@ -56,9 +53,6 @@ public class HomeService {
     )
     @Transactional(readOnly = true)
     public Page<Product> saleProducts(int page, int size) {
-        if (page < 0 || size <= 0) {
-            throw new BadRequestException("Invalid pagination parameters!");
-        }
         size = Math.min(size, 12);
         Pageable pageable = PageRequest.of(page, size);
         Page<Products> result = productRepo.findAllByOnSaleTrue(pageable);
@@ -78,13 +72,6 @@ public class HomeService {
     )
     @Transactional(readOnly = true)
     public Page<Product> trending(int page, int size) {
-
-        if (page < 0 || size <= 0) {
-            throw new BadRequestException(
-                    "Invalid pagination parameters!"
-            );
-        }
-
         size = Math.min(size, 12);
         Pageable pageable = PageRequest.of(page, size);
 
@@ -160,10 +147,6 @@ public class HomeService {
             key = "#category.toLowerCase() + '-' + #page + '-' + T(java.lang.Math).min(#size, 12)"
     )
     public Page<Product> getCategoriesProducts(String category,int page,int size) {
-        if(category==null||category.isBlank()) throw new BadRequestException("Please provide category name!");
-        if (page < 0 || size <= 0) {
-            throw new BadRequestException("Invalid pagination parameters!");
-        }
         size=Math.min(size,12);
         Pageable pageable=PageRequest.of(page,size);
         Page<Products> result=productRepo.findAllByCategoryIgnoreCase(category,pageable);
@@ -177,9 +160,6 @@ public class HomeService {
             key = "'gender-' + #gender.name() + '-' + #page + '-' + T(java.lang.Math).min(#size, 12)"
     )
     public Page<Product> getGenderProducts(Gender gender, int page, int size) {
-        if (gender == null) throw new BadRequestException("Please provide a gender!");
-        if (page < 0 || size <= 0) throw new BadRequestException("Invalid pagination parameters!");
-
         size = Math.min(size, 12);
         Pageable pageable = PageRequest.of(page, size);
         Page<Products> result = productRepo.findAllByGender(gender, pageable);
@@ -192,11 +172,6 @@ public class HomeService {
     @Transactional
     @CachePut(value = "recentlyProducts",key = "#userId")
     public List<Product> addRecentlyProduct(Long productId, Long userId) {
-        if (userId == null || userId <= 0)
-            throw new BadRequestException("Invalid user ID!");
-
-        if (productId == null || productId <= 0)
-            throw new BadRequestException("Invalid product ID!");
         Products product = productRepo.findById(productId).orElseThrow(() -> new ProductIdsNotFound("Product not found with id:" + productId));
         Cache cache = cacheManager.getCache("recentlyProducts");
         List<Product> list = cache.get(userId, List.class);
@@ -219,9 +194,6 @@ public class HomeService {
     @Transactional
     @Cacheable(value = "recentlyProducts",key = "#userId")
     public List<Product> getRecentlyView(Long userId) {
-        if (userId == null || userId <= 0)
-            throw new BadRequestException("Invalid user ID!");
-
         return new ArrayList<>();
     }
 }

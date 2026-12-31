@@ -24,7 +24,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,19 +56,9 @@ public class InventoryService {
     }
 
     private void validateNewInventories(List<Inventory> inventories) {
-        if (inventories == null || inventories.isEmpty())
-            throw new BadRequestExceptionClass("Inventory details are required!");
-
         List<Long> productIds = new ArrayList<>();
         List<Product> productsToVerify = new ArrayList<>();
         for (Inventory inventory : inventories) {
-            if (inventory == null || inventory.getName() == null || inventory.getName().isBlank())
-                throw new BadRequestExceptionClass("Product name is required!");
-            if (inventory.getProductId() == null || inventory.getProductId() <= 0)
-                throw new BadRequestExceptionClass("productId must be positive!");
-            if (inventory.getColors() == null || inventory.getColors().isEmpty())
-                throw new BadRequestExceptionClass("At least one color is required!");
-
             Gender gender = parseGender(inventory.getGender());
             inventory.setGender(gender == null ? null : gender.name());
             productIds.add(inventory.getProductId());
@@ -99,22 +88,10 @@ public class InventoryService {
     private void validateColorDtos(List<ColorDto> colors) {
         List<Long> colorIds = new ArrayList<>();
         for (ColorDto color : colors) {
-            if (color == null || color.getColorId() == null || color.getColorId() <= 0)
-                throw new BadRequestExceptionClass("Each color must have a positive colorId!");
-            if (color.getColor() == null || color.getColor().isBlank())
-                throw new BadRequestExceptionClass("Color name is required!");
-            if (color.getSizes() == null || color.getSizes().isEmpty())
-                throw new BadRequestExceptionClass("Each color must have at least one size!");
             colorIds.add(color.getColorId());
 
             List<Long> sizeIds = new ArrayList<>();
             for (SizeDto size : color.getSizes()) {
-                if (size == null || size.getSizeId() == null || size.getSizeId() <= 0)
-                    throw new BadRequestExceptionClass("Each size must have a positive sizeId!");
-                if (size.getSize() == null || size.getSize().isBlank())
-                    throw new BadRequestExceptionClass("Size name is required!");
-                if (size.getTotalQuantity() == null || size.getTotalQuantity() <= 0)
-                    throw new BadRequestExceptionClass("Size totalQuantity must be positive!");
                 if (sizeIds.contains(size.getSizeId()))
                     throw new BadRequestExceptionClass("Duplicate sizeId in color: " + color.getColor());
                 sizeIds.add(size.getSizeId());
@@ -156,16 +133,12 @@ public class InventoryService {
     @Transactional
     @CacheEvict(value = {"allInventoryV2", "inventoryV2"}, allEntries = true)
     public void delete(List<Long> ids) {
-        if (ids == null || ids.isEmpty() || ids.stream().anyMatch(id -> id == null || id <= 0))
-            throw new BadRequestExceptionClass("Valid inventory IDs are required!");
         inventoryRepo.deleteAllById(ids.stream().distinct().toList());
     }
 
     @Transactional
     @CacheEvict(value = {"allInventoryV2", "inventoryV2"}, allEntries = true)
     public void reserved(Long orderId, List<InventoryItem> items) {
-        if (orderId == null || orderId <= 0) throw new BadRequestExceptionClass("orderId must be positive!");
-        validateVariantItems(items);
         List<Long> productIds = items.stream().map(InventoryItem::getProductId).distinct().toList();
         List<InventoryEntity> inventories = inventoryRepo.findAllByProductIdIn(productIds);
         if (inventories.size() != productIds.size())
@@ -196,7 +169,6 @@ public class InventoryService {
     @Transactional(readOnly = true)
     @Cacheable(value = "allInventoryV2", key = "#page + '-' + T(java.lang.Math).min(#size, 20)")
     public Page<Inventory> getAllStock(int page, int size) {
-        if (page < 0 || size <= 0) throw new BadRequestExceptionClass("Invalid pagination parameters!");
         size = Math.min(size, 20);
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "productId"));
         return inventoryRepo.findAll(pageable).map(this::toDto);
@@ -205,8 +177,6 @@ public class InventoryService {
     @Transactional(readOnly = true)
     @Cacheable(value = "inventoryV2", key = "(#name == null ? '' : #name.trim().toLowerCase()) + '-' + #page + '-' + T(java.lang.Math).min(#size, 20)")
     public Page<Inventory> getStock(String name, int page, int size) {
-        if (name == null || name.isBlank()) throw new BadRequestExceptionClass("name should not be null!");
-        if (page < 0 || size <= 0) throw new BadRequestExceptionClass("Invalid pagination parameters!");
         size = Math.min(size, 20);
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "productId"));
         Page<InventoryEntity> results = inventoryRepo.findByNameContainingIgnoreCase(name.trim(), pageable);
@@ -216,7 +186,6 @@ public class InventoryService {
     @Transactional
     @CacheEvict(value = {"allInventoryV2", "inventoryV2"}, allEntries = true)
     public List<Inventory> updateInventory(List<InventoryItem> items) {
-        validateVariantItems(items);
         List<Long> productIds = items.stream().map(InventoryItem::getProductId).distinct().toList();
         List<InventoryEntity> inventories = inventoryRepo.findAllByProductIdIn(productIds);
         if (inventories.size() != productIds.size())
@@ -230,20 +199,6 @@ public class InventoryService {
         }
         inventoryRepo.saveAll(inventories);
         return inventories.stream().map(this::toDto).toList();
-    }
-
-    private void validateVariantItems(List<InventoryItem> items) {
-        if (items == null || items.isEmpty()) throw new BadRequestExceptionClass("Inventory items are required!");
-        for (InventoryItem item : items) {
-            if (item == null || item.getProductId() == null || item.getProductId() <= 0)
-                throw new BadRequestExceptionClass("productId must be positive!");
-            if (item.getQuantities() == null || item.getQuantities() <= 0)
-                throw new BadRequestExceptionClass("quantities must be positive!");
-            if (item.getColor() == null || item.getColor().isBlank())
-                throw new BadRequestExceptionClass("Color is required!");
-            if (item.getSize() == null || item.getSize().isBlank())
-                throw new BadRequestExceptionClass("Size is required!");
-        }
     }
 
     private Sizes findSize(InventoryEntity inventory, String colorName, String sizeName) {
@@ -277,7 +232,6 @@ public class InventoryService {
     }
 
     private Page<ReservationEntity> reservationsByStatus(Status status, int page, int size) {
-        if (page < 0 || size <= 0) throw new BadRequestExceptionClass("Invalid pagination parameters!");
         size = Math.min(size, 20);
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
         return reservationRepo.findByStatus(status, pageable);
@@ -286,7 +240,6 @@ public class InventoryService {
     @Transactional
     @CacheEvict(value = {"allInventoryV2", "inventoryV2"}, allEntries = true)
     public void release(Long orderId) {
-        if (orderId == null || orderId <= 0) throw new BadRequestExceptionClass("orderId must be positive!");
         // Compensation calls are retried when a service response is lost. Releasing an
         // order with no active reservation is therefore an idempotent no-op.
         List<ReservationEntity> reservations = reservationRepo.findByOrderIdAndStatus(orderId, Status.RESERVED);
@@ -374,7 +327,6 @@ public class InventoryService {
     @Transactional
     @CacheEvict(value = {"allInventoryV2", "inventoryV2"}, allEntries = true)
     public void clearPaymentStarted(Long orderId) {
-        if (orderId == null || orderId <= 0) throw new BadRequestExceptionClass("orderId must be positive!");
         List<ReservationEntity> reservations = reservationRepo.findByOrderIdAndStatus(orderId, Status.RESERVED);
         reservations.forEach(reservation -> reservation.setPaymentStarted(false));
         reservationRepo.saveAll(reservations);
@@ -382,7 +334,6 @@ public class InventoryService {
 
     @Transactional
     @CacheEvict(value = {"allInventoryV2", "inventoryV2"}, allEntries = true)
-    @Scheduled(fixedDelayString = "${inventory.reservation-expiration-check-ms:30000}")
     public void releaseExpiredReservations(){
         List<ReservationEntity> expired = reservationRepo.findExpiredUnpaid(Status.RESERVED, LocalDateTime.now());
         if (expired.isEmpty()) return;
