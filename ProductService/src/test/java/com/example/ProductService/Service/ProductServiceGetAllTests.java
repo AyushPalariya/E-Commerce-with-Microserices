@@ -37,7 +37,7 @@ class ProductServiceGetAllTests {
                 .thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
         Page<Product> result = productService.getAllProducts(
-                null, null, null, null, null, null, null, null, pageable);
+                null, null, null, null, null, null, null, null, null, pageable);
 
         assertEquals(0, result.getTotalElements());
         assertEquals(0, result.getTotalPages());
@@ -51,6 +51,6 @@ class ProductServiceGetAllTests {
                 .thenReturn(new PageImpl<>(List.<Products>of(), pageable, 1));
 
         assertThrows(BadRequestException.class, () -> productService.getAllProducts(
-                null, null, null, null, null, null, null, null, pageable));
+                null, null, null, null, null, null, null, null, null, pageable));
     }
 }

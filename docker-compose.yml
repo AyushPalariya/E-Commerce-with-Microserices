@@ -78,7 +78,7 @@ services:
     environment:
       EUREKA_URL: http://eureka:8081/eureka/
     ports:
-      - "8078:8078"
+      - "${CONFIG_SERVER_PORT:-8078}:8078"
     healthcheck:
       test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8078'"]
       interval: 5s
@@ -279,7 +279,7 @@ services:
     environment:
       CONFIG_SERVER_URL: http://config-server:8078
       EUREKA_URL: http://eureka:8081/eureka/
-      INVENTORY_DB_UR: jdbc:mysql://mysql:3306/ZecInventoryDB
+      INVENTORY_DB_URL: jdbc:mysql://mysql:3306/ZecInventoryDB
       REDIS_HOST: redis
       KAFKA_BOOTSTRAP_SERVER: kafka:9092
     ports:
