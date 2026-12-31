@@ -1,34 +1,4 @@
 services:
-  mysql:
-    image: mysql:8.4
-    environment:
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-root}
-    ports:
-      - "3307:3306"
-    volumes:
-      - mysql-data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
-    restart: unless-stopped
-
-  mysql-init:
-    image: mysql:8.4
-    env_file:
-      - ./EnvFile.env
-    depends_on:
-      mysql:
-        condition: service_healthy
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        for db in ZecAuthDB ZecInventoryDB ZecOrderDB ZecPaymentDB ZecProductDB ZecUserDB; do
-          mysql -h mysql -uroot --password="$$DB_PASSWORD" -e "CREATE DATABASE IF NOT EXISTS $$db" || exit 1;
-        done
-    restart: "no"
-
   redis:
     image: redis:7-alpine
     ports:
@@ -144,14 +114,11 @@ services:
     environment:
       CONFIG_SERVER_URL: http://config-server:8078
       EUREKA_URL: http://eureka:8081/eureka/
-      AUTH_DB_URL: jdbc:mysql://mysql:3306/ZecAuthDB
       REDIS_HOST: redis
       KAFKA_BOOTSTRAP_SERVER: kafka:9092
     ports:
       - "${AUTH_SERVICE_PORT:-8082}:8082"
     depends_on:
-      mysql-init:
-        condition: service_completed_successfully
       redis:
         condition: service_healthy
       kafka:
@@ -170,13 +137,10 @@ services:
     environment:
       CONFIG_SERVER_URL: http://config-server:8078
       EUREKA_URL: http://eureka:8081/eureka/
-      USER_DB_URL: jdbc:mysql://mysql:3306/ZecUserDB
       REDIS_HOST: redis
     ports:
       - "${USER_SERVICE_PORT:-8083}:8083"
     depends_on:
-      mysql-init:
-        condition: service_completed_successfully
       redis:
         condition: service_healthy
       config-server:
@@ -193,7 +157,6 @@ services:
     environment:
       CONFIG_SERVER_URL: http://config-server:8078
       EUREKA_URL: http://eureka:8081/eureka/
-      PRODUCT_DB_URL: jdbc:mysql://mysql:3306/ZecProductDB
       REDIS_HOST: redis
       PRODUCT_IMAGE_DIR: /app/uploads/products
     ports:
@@ -201,8 +164,6 @@ services:
     volumes:
       - ./uploads/products:/app/uploads/products
     depends_on:
-      mysql-init:
-        condition: service_completed_successfully
       redis:
         condition: service_healthy
       config-server:
@@ -219,14 +180,11 @@ services:
     environment:
       CONFIG_SERVER_URL: http://config-server:8078
       EUREKA_URL: http://eureka:8081/eureka/
-      ORDER_DB_URL: jdbc:mysql://mysql:3306/ZecOrderDB
       REDIS_HOST: redis
       KAFKA_BOOTSTRAP_SERVER: kafka:9092
     ports:
       - "${ORDER_SERVICE_PORT:-8085}:8085"
     depends_on:
-      mysql-init:
-        condition: service_completed_successfully
       redis:
         condition: service_healthy
       kafka:
@@ -247,7 +205,6 @@ services:
     environment:
       CONFIG_SERVER_URL: http://config-server:8078
       EUREKA_URL: http://eureka:8081/eureka/
-      PAYMENT_DB_URL: jdbc:mysql://mysql:3306/ZecPaymentDB
       REDIS_HOST: redis
       KAFKA_BOOTSTRAP_SERVER: kafka:9092
     ports:
@@ -259,8 +216,6 @@ services:
       retries: 30
       start_period: 30s
     depends_on:
-      mysql-init:
-        condition: service_completed_successfully
       redis:
         condition: service_healthy
       kafka:
@@ -279,14 +234,11 @@ services:
     environment:
       CONFIG_SERVER_URL: http://config-server:8078
       EUREKA_URL: http://eureka:8081/eureka/
-      INVENTORY_DB_URL: jdbc:mysql://mysql:3306/ZecInventoryDB
       REDIS_HOST: redis
       KAFKA_BOOTSTRAP_SERVER: kafka:9092
     ports:
       - "${INVENTORY_SERVICE_PORT:-8087}:8087"
     depends_on:
-      mysql-init:
-        condition: service_completed_successfully
       redis:
         condition: service_healthy
       kafka:
@@ -318,6 +270,5 @@ services:
     restart: on-failure
 
 volumes:
-  mysql-data:
   redis-data:
   kafka-storage:
